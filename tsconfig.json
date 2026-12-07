@@ -29,7 +29,6 @@
     "noPropertyAccessFromIndexSignature": false,
 
     // Third-party widgets import the SDK as "weeggi" (src/sdk.ts).
-    "baseUrl": ".",
     "paths": { "weeggi": ["./src/sdk.ts"] }
   }
 }
