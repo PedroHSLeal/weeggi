@@ -205,6 +205,13 @@ weeggi --check-widgets
 
 A widget that fails to load, or that needs a newer widget API, is reported and shown as "Widget not available"; its entries in `layout.json` are kept.
 
+### Example widgets
+
+| File | What it does |
+|---|---|
+| [`examples/widgets/clock.tsx`](./examples/widgets/clock.tsx) | The current time, optionally in another time zone |
+| [`examples/widgets/lofi-radio.tsx`](./examples/widgets/lofi-radio.tsx) | Lofi internet radio (MP3 streams). It switches station at once and keeps only about 1.5 s of audio in memory; nothing is saved to disk. `Space` plays or stops, `←`/`→` change station, `1`–`9` jump to a station, `+`/`-` set the volume. Stations and volume are edited in `≡`. **Network:** it connects only to the station URLs, and only while playing. Needs weeggi built with `@opentui/core` 0.4.4 or newer |
+
 ### Writing one
 
 A widget is a module that exports a definition. TypeScript and JSX work without a build step. `react`, `@opentui/react`, `@opentui/core` and their JSX runtimes come from weeggi itself, so you do not install them. The SDK is the `weeggi` module. See [`examples/widgets/clock.tsx`](./examples/widgets/clock.tsx):

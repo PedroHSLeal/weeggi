@@ -28,8 +28,8 @@
     "typescript": "5.9.3"
   },
   "dependencies": {
-    "@opentui/core": "^0.4.3",
-    "@opentui/react": "^0.4.3",
+    "@opentui/core": "^0.4.5",
+    "@opentui/react": "^0.4.5",
     "react": "^19.2.7"
   }
 }
