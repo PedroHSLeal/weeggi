@@ -211,6 +211,7 @@ A widget that fails to load, or that needs a newer widget API, is reported and s
 |---|---|
 | [`examples/widgets/clock.tsx`](./examples/widgets/clock.tsx) | The current time, optionally in another time zone |
 | [`examples/widgets/lofi-radio.tsx`](./examples/widgets/lofi-radio.tsx) | Lofi internet radio (MP3 streams). It switches station at once and keeps only about 1.5 s of audio in memory; nothing is saved to disk. `Space` plays or stops, `←`/`→` change station, `1`–`9` jump to a station, `+`/`-` set the volume. Stations and volume are edited in `≡`. **Network:** it connects only to the station URLs, and only while playing. Needs weeggi built with `@opentui/core` 0.4.4 or newer |
+| [`examples/widgets/terminal.tsx`](./examples/widgets/terminal.tsx) | A real terminal in a widget: your shell (or any command) in a pseudo-terminal, with colours, full-screen programs, mouse and scrollback. While it is active every key goes to the shell, including `Ctrl+C`; weeggi's shortcuts still work (`Alt+N`/`Alt+P` leave it). In `≡` you set the title, the command, the start folder, a command to run at start, and whether it restarts on exit. **Runs** the configured program with weeggi's permissions. Needs weeggi built with `@opentui/core` 0.9 or newer |
 
 ### Writing one
 
