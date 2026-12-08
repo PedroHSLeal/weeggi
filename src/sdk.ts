@@ -10,6 +10,7 @@ export { Modal } from "./ui/Modal";
 export { Show } from "./ui/Show";
 export { TextField, useFormFocus } from "./ui/TextField";
 export { SPACING, TOKENS } from "./ui/tokens";
+export { useTokens } from "./ui/theme";
 export {
   useWidgetFocused,
   useWidgetKeyboard,

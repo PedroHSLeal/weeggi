@@ -1,5 +1,7 @@
 import {
+  cloneElement,
   createContext,
+  isValidElement,
   useCallback,
   useContext,
   useMemo,
@@ -7,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { useKeyboard } from "@opentui/react";
+import { useTokens } from "./theme";
 
 type ModalHost = {
   /** Shows a dialog above the whole shell, replacing any open one. */
@@ -39,8 +42,17 @@ export function ModalHostProvider({
 
   const host = useMemo(() => ({ show, close, isOpen }), [show, close, isOpen]);
 
+  // The dialog element was made by whoever opened it and would be skipped
+  // as unchanged: a fresh copy re-renders it (keeping its state) in the new
+  // colours.
+  const tokens = useTokens();
+  const dialog = useMemo(
+    () => (isValidElement(content) ? cloneElement(content) : content),
+    [content, tokens],
+  );
+
   return (
-    <ModalHostContext value={host}>{children(host, content)}</ModalHostContext>
+    <ModalHostContext value={host}>{children(host, dialog)}</ModalHostContext>
   );
 }
 

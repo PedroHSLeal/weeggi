@@ -8,6 +8,7 @@ import {
   type ResizeHandles,
   type WidgetAction,
 } from "../ui/WidgetContainer";
+import { useTokens } from "../ui/theme";
 import { TOKENS } from "../ui/tokens";
 import { getWidget, unavailableReason } from "../widgets/registry";
 import { WidgetInstanceContext } from "../widgets/instance";
@@ -48,6 +49,8 @@ export const WidgetSlot = memo(function WidgetSlot({
   resizeHandlers,
 }: Props) {
   const definition = getWidget(instance.type);
+  // Memoised: re-render on a theme change even when the props are the same.
+  useTokens();
 
   return (
     <box

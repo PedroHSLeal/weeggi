@@ -18,7 +18,7 @@ import { TOKENS } from "../ui/tokens";
 import { getWidget } from "../widgets/registry";
 import type { RawSettings } from "../widgets/types";
 import { columnsFor, type Columns } from "./grid/breakpoints";
-import { readingOrder, type Placement } from "./grid/engine";
+import { gridHeight, readingOrder, type Placement } from "./grid/engine";
 import { resolveLayout } from "./layout/resolve";
 import { newTab, useLayout } from "./layout/store";
 import type { LayoutFile, Tab } from "./layout/types";
@@ -47,7 +47,7 @@ import { TabBar } from "./TabBar";
 import { displayPlacements, frameOf, TabGrid } from "./TabGrid";
 import { WidgetSlot } from "./WidgetSlot";
 
-/** The vertical scrollbar of a tab's grid takes one column. */
+/** The vertical scrollbar of a tab's grid takes one column, when it shows. */
 const SCROLLBAR_WIDTH = 1;
 
 export type GridGeometry = {
@@ -60,23 +60,34 @@ export type GridGeometry = {
   display: Record<string, Placement[]>;
 };
 
+function geometryAt(tabs: Tab[], areaWidth: number): GridGeometry {
+  const width = Math.max(1, areaWidth);
+  const columns = columnsFor(width);
+  const placements: Record<string, Placement[]> = {};
+  const display: Record<string, Placement[]> = {};
+  for (const tab of tabs) {
+    const resolved = resolveLayout(tab, columns, width);
+    placements[tab.id] = resolved;
+    display[tab.id] = displayPlacements(tab, resolved);
+  }
+  return { width, columns, placements, display };
+}
+
+/**
+ * The grid uses the whole width of the area. Only when the active tab is
+ * taller than the area does it give up the last column to the scrollbar.
+ */
 export function useGridGeometry(
   layout: LayoutFile,
   areaWidth: number,
+  areaHeight: number,
 ): GridGeometry {
-  const width = Math.max(1, areaWidth - SCROLLBAR_WIDTH);
-  const columns = columnsFor(width);
-
+  const activeTab = layout.activeTab;
   return useMemo(() => {
-    const placements: Record<string, Placement[]> = {};
-    const display: Record<string, Placement[]> = {};
-    for (const tab of layout.tabs) {
-      const resolved = resolveLayout(tab, columns, width);
-      placements[tab.id] = resolved;
-      display[tab.id] = displayPlacements(tab, resolved);
-    }
-    return { width, columns, placements, display };
-  }, [layout.tabs, columns, width]);
+    const full = geometryAt(layout.tabs, areaWidth);
+    const scrolls = gridHeight(full.display[activeTab] ?? []) > areaHeight;
+    return scrolls ? geometryAt(layout.tabs, areaWidth - SCROLLBAR_WIDTH) : full;
+  }, [layout.tabs, activeTab, areaWidth, areaHeight]);
 }
 
 /**
@@ -133,8 +144,9 @@ function ShellFrame({
   widgets?: LoadReport;
 }) {
   const { layout } = useLayout();
-  const [areaWidth, setAreaWidth] = useState(0);
-  const geometry = useGridGeometry(layout, areaWidth);
+  const [area, setArea] = useState({ width: 0, height: 0 });
+  const areaWidth = area.width;
+  const geometry = useGridGeometry(layout, area.width, area.height);
 
   const activeTab =
     layout.tabs.find((t) => t.id === layout.activeTab) ?? layout.tabs[0]!;
@@ -155,9 +167,11 @@ function ShellFrame({
               flexGrow={1}
               flexShrink={1}
               marginTop={1}
-              marginLeft={1}
               onSizeChange={function (this: BoxRenderable) {
-                setAreaWidth(this.width);
+                const { width, height } = this;
+                setArea((a) =>
+                  a.width === width && a.height === height ? a : { width, height },
+                );
               }}
             >
               {areaWidth > 0 &&

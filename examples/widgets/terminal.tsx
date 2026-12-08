@@ -48,6 +48,7 @@ import {
   useWidgetKeyboard,
   useWidgetSize,
   useWidgetTopbar,
+  useTokens,
   type RawSettings,
   type WidgetAction,
   type WidgetDefinition,
@@ -309,6 +310,12 @@ function Terminal({ settings, isFocused }: WidgetProps<TerminalSettings>) {
     // sessionKey covers every input of the session.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionKey, autoRestart, ready]);
+
+  // weeggi follows the terminal's theme: give the shell the new defaults.
+  const tokens = useTokens();
+  useEffect(() => {
+    termRef.current?.write(defaultColours());
+  }, [tokens]);
 
   // Keys and focus go to the terminal only while this widget is active.
   useEffect(() => {

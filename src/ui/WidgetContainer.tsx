@@ -20,7 +20,7 @@ import { useKeyboard } from "@opentui/react";
 import { useFocus } from "../context/focusContext";
 import { Button } from "./Button";
 import { PixelIcon } from "./PixelIcon";
-import { SPACING, TOKENS } from "./tokens";
+import { SPACING, TOKENS, mix } from "./tokens";
 
 /** A one-character icon in the widget topbar. */
 export type WidgetAction = {
@@ -57,9 +57,14 @@ const MAX_ACTIONS = 4;
 // (plan 02, "Topbar actions").
 const GRIP = "⣿";
 const FOCUS_MARKER = "●";
+/** How far a resting topbar icon is from the bar colour towards full text colour. */
+const ICON_REST = 0.7;
 
 /** Dims the body of the widget being dragged (plan 02, "Dragging"). */
-const DRAG_DIM = RGBA.fromValues(0.12, 0.12, 0.13, 0.6);
+function dragDim(): RGBA {
+  const { r, g, b } = TOKENS.shell.background;
+  return RGBA.fromValues(r, g, b, 0.6);
+}
 
 type MouseHandler = (event: MouseEvent) => void;
 
@@ -259,7 +264,7 @@ export function WidgetContainer({
           left={0}
           width="100%"
           height="100%"
-          backgroundColor={DRAG_DIM}
+          backgroundColor={dragDim()}
         />
       )}
 
@@ -390,10 +395,14 @@ function TopbarAction({
       <PixelIcon
         glyph={action.icon}
         svg={action.svg}
-        fg={TOKENS.container.topbarText}
+        // Hover changes the icon's colour, never its background: resting
+        // icons sit a step towards the bar, the hovered one is full strength.
+        fg={
+          hovered
+            ? TOKENS.container.topbarText
+            : mix(barColor, TOKENS.container.topbarText, ICON_REST)
+        }
         bg={barColor}
-        // The background stays the topbar's; hovering only makes it bold.
-        bold={hovered}
       />
     </box>
   );

@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { useConsoleOverlay } from "./hooks/useConsoleOverlay";
+import { useTokens } from "./ui/theme";
 import { Shell } from "./shell/Shell";
 import { LayoutProvider } from "./shell/layout/store";
 import type { LoadedLayout } from "./shell/layout/layoutService";
@@ -13,6 +14,9 @@ type Props = {
 
 export function App({ loaded, widgets }: Props) {
   useConsoleOverlay();
+  // Everything below reads TOKENS while rendering: a theme change re-renders
+  // the tree from here (WidgetSlot and the dialog host subscribe too).
+  useTokens();
 
   return (
     <Suspense>

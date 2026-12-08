@@ -12,6 +12,7 @@ A terminal app made of widgets: Pomodoro timers and text editors for notes and d
 - Built-in text editor for notes and drafts
 - Dashboard grid: place any number of timers and draft editors, with a saved arrangement per terminal width
 - Responsive widgets that adapt to the space they get
+- Follows your terminal's colour theme, light or dark, and switches with it
 - Tabs, drag and drop, and a saved layout
 - Third-party widgets: drop a `.tsx` file into the widgets folder
 - Automatic local storage for your drafts
@@ -269,7 +270,8 @@ The SDK (`import { ... } from "weeggi"`):
 | `useWidgetFocused()` | Whether the widget is active |
 | `useWidgetStorage()` | `{ folder, ensure() }`: the widget's own data folder, moved to the trash when it is removed |
 | `useShellModal()` | `show(<Modal ...>)` / `close()`: a dialog above the whole app |
-| `Button`, `Modal`, `Show`, `TOKENS`, `SPACING` | The design system (see [Design Gallery](#design-gallery)) |
+| `Button`, `Modal`, `Show`, `TOKENS`, `SPACING` | The design system (see [Design Gallery](#design-gallery)). Read `TOKENS` while rendering, not into a module-level constant: it follows the terminal's theme (see [Colours](#colours)) |
+| `useTokens()` | The current tokens, re-rendering on a theme change. Only needed in memoised components and for colours handed outside React (an effect, an embedded terminal); a new object after each change, so it works as an effect dependency |
 | `TextField`, `useFormFocus(count, onLast)` | A labelled input for settings dialogs, and `Tab` / `Enter` between fields |
 
 ### Topbar icons
@@ -285,7 +287,7 @@ useWidgetTopbar("Counter", useMemo(() => [{ icon: "+", svg: PLUS, label: "add", 
 On terminals that can show images (Kitty graphics or Sixel: Kitty, Ghostty, WezTerm, foot, Windows Terminal 1.22+), weeggi draws topbar and tab icons as real pixels at the terminal's cell size, which is sharper than a font glyph. The shell's own icons (`▾ ▸ ≡ ◫ ×`) have built-in drawings; an action's `svg` is used for its icon. Elsewhere, and if the SVG doesn't parse, the `icon` character is shown.
 
 - The icon area is a square of about 9×9 px. Draw for it: `viewBox="0 0 9 9"`, whole-pixel coordinates and `shape-rendering="crispEdges"` keep lines sharp. Larger icon sets work but look soft.
-- `currentColor` becomes the topbar text colour. Leave the background empty; the shell fills it.
+- `currentColor` becomes the topbar text colour: a step dimmer at rest, full strength under the mouse. Leave the background empty; the shell fills it, and hovering never changes it.
 - Set `WEEGGI_ICONS=glyph` to always use the text characters.
 
 ## Keyboard
@@ -330,6 +332,14 @@ Only `<file>` and `<widget id>/<file>` are accepted (no other paths).
 Each widget adapts to the space it gets. A timer drops its buttons, then switches to a smaller font. A drafts widget hides its explorer when it is narrow. Use `Space` on the active timer when its buttons are hidden.
 
 Click `▾` in a widget's topbar to collapse it to the topbar; `▸` expands it again. Widgets below a collapsed one move up, and the collapsed state is saved.
+
+## Colours
+
+weeggi takes its colours from your terminal's theme. At startup it asks the terminal for its background, text and ANSI colours, and builds every colour from them: the shell background is the terminal's, widget bodies are a step towards the text colour (lighter on a dark theme, darker on a light one), topbars use the theme's blue, and errors and successes its red and green. When the terminal switches between light and dark, weeggi follows.
+
+A terminal colour that would not read (a blue topbar that blends into the body, a red too close to the background) is replaced by weeggi's own. A terminal that doesn't report its colours gets weeggi's own dark theme, or the light one if it says it is light.
+
+- Set `WEEGGI_THEME=dark` or `WEEGGI_THEME=light` to always use weeggi's own colours.
 
 ## Design Gallery
 

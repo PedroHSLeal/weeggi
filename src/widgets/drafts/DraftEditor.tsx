@@ -12,6 +12,7 @@ import {
 } from "@opentui/core";
 import { useRenderer } from "@opentui/react";
 import { HorizontalScrollBar } from "../../ui/HorizontalScrollBar";
+import { useTokens } from "../../ui/theme";
 import { TOKENS } from "../../ui/tokens";
 
 export type DraftEditorHandle = {
@@ -30,11 +31,6 @@ export type DraftEditorProps = {
 
 /** Share of the view kept between the cursor and the edges (textarea default). */
 const SCROLL_MARGIN = 0.2;
-
-const TRACK = {
-  backgroundColor: TOKENS.scrollbar.track,
-  foregroundColor: TOKENS.scrollbar.thumb,
-};
 
 /**
  * The draft text area with a vertical and a horizontal scrollbar.
@@ -56,6 +52,8 @@ export function DraftEditor({
   const renderer = useRenderer();
   const textAreaRef = useRef<TextareaRenderable>(null);
   const verticalHostRef = useRef<BoxRenderable>(null);
+  const verticalRef = useRef<ScrollBarRenderable | null>(null);
+  const tokens = useTokens();
   const scrollToRef = useRef<((axis: "x" | "y", position: number) => void) | null>(
     null,
   );
@@ -176,13 +174,17 @@ export function DraftEditor({
       orientation: "vertical",
       width: 1,
       height: "100%",
-      trackOptions: TRACK,
+      trackOptions: {
+        backgroundColor: TOKENS.scrollbar.track,
+        foregroundColor: TOKENS.scrollbar.thumb,
+      },
       onChange: (position) => scrollTo("y", position),
     });
     vertical.focusable = false;
     // Always shown, so the text area keeps its size as the text grows.
     vertical.visible = true;
     verticalHostRef.current!.add(vertical);
+    verticalRef.current = vertical;
 
     const sync = async () => {
       if (textArea.isDestroyed) return;
@@ -212,9 +214,18 @@ export function DraftEditor({
     return () => {
       renderer.removeFrameCallback(sync);
       scrollToRef.current = null;
+      verticalRef.current = null;
       vertical.destroyRecursively();
     };
   }, [renderer]);
+
+  // The bar is built outside React: give it the new colours on a theme change.
+  useEffect(() => {
+    const vertical = verticalRef.current;
+    if (!vertical) return;
+    vertical.slider.backgroundColor = tokens.scrollbar.track;
+    vertical.slider.foregroundColor = tokens.scrollbar.thumb;
+  }, [tokens]);
 
   return (
     <box

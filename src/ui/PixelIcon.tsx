@@ -3,7 +3,6 @@ import {
   NativeImage,
   resolveImageRenderProtocol,
   RGBA,
-  TextAttributes,
   type CliRenderer,
 } from "@opentui/core";
 import { useRenderer } from "@opentui/react";
@@ -159,14 +158,6 @@ function channel(value: number): number {
   return Math.round(Math.max(0, Math.min(1, value)) * 255);
 }
 
-function mix(a: RGBA, b: RGBA, t: number): RGBA {
-  return RGBA.fromValues(
-    a.r + (b.r - a.r) * t,
-    a.g + (b.g - a.g) * t,
-    a.b + (b.b - a.b) * t,
-  );
-}
-
 /** Rasterises `glyph` into a cellW×cellH image, anti-aliased by supersampling. */
 export function drawIcon(
   glyph: string,
@@ -174,11 +165,10 @@ export function drawIcon(
   cellH: number,
   fg: RGBA,
   bg: RGBA,
-  bold: boolean,
 ): NativeImage | null {
   const shapes = SHAPES[glyph];
   if (!shapes) return null;
-  const key = [glyph, cellW, cellH, fg.toInts(), bg.toInts(), bold].join("|");
+  const key = [glyph, cellW, cellH, fg.toInts(), bg.toInts()].join("|");
   const cached = cache.get(key);
   if (cached) return cached;
 
@@ -207,10 +197,7 @@ export function drawIcon(
         return { kind: "ring", radius: Math.round(s.radius * scale) };
     }
   });
-  // Thicker strokes fill in `≡` and `◫` at this size, so bold (hover) tints
-  // the background instead.
   const half = 0.5;
-  if (bold) bg = mix(bg, fg, 0.18);
   const pixels = new Uint8Array(cellW * cellH * 4);
   for (let y = 0; y < cellH; y++) {
     for (let x = 0; x < cellW; x++) {
@@ -258,15 +245,11 @@ export function drawSvgIcon(
   cellH: number,
   fg: RGBA,
   bg: RGBA,
-  bold: boolean,
 ): NativeImage | null {
-  const key = ["svg", svg, cellW, cellH, fg.toInts(), bg.toInts(), bold].join(
-    "|",
-  );
+  const key = ["svg", svg, cellW, cellH, fg.toInts(), bg.toInts()].join("|");
   const cached = cache.get(key);
   if (cached) return cached;
 
-  if (bold) bg = mix(bg, fg, 0.18);
   const [fr, fgG, fb] = fg.toInts();
   const [br, bgG, bb] = bg.toInts();
   const n = iconSize(cellW, cellH);
@@ -393,21 +376,20 @@ export function PixelIcon({
   svg,
   fg,
   bg,
-  bold = false,
 }: {
   glyph: string;
   /** SVG markup; `currentColor` becomes `fg`. */
   svg?: string;
   fg: RGBA;
+  /** Behind the icon; never changes on hover (change `fg` instead). */
   bg: RGBA;
-  bold?: boolean;
 }) {
   const cell = useImageCellSize();
   const svgReady = useResvg(!!cell && !!svg);
   const image = cell
     ? ((svg && svgReady
-        ? drawSvgIcon(svg, cell.width, cell.height, fg, bg, bold)
-        : null) ?? drawIcon(glyph, cell.width, cell.height, fg, bg, bold))
+        ? drawSvgIcon(svg, cell.width, cell.height, fg, bg)
+        : null) ?? drawIcon(glyph, cell.width, cell.height, fg, bg))
     : null;
 
   if (image) {
@@ -425,7 +407,6 @@ export function PixelIcon({
     <text
       content={glyph}
       fg={fg}
-      attributes={bold ? TextAttributes.BOLD : TextAttributes.NONE}
       selectable={false}
     />
   );

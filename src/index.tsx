@@ -6,6 +6,7 @@ import { args } from "./cli-input-output";
 import { App } from "./App";
 import { CliError } from "./models/error";
 import { flushLayout } from "./shell/layout/store";
+import { startTheme } from "./ui/theme";
 
 let renderer: CliRenderer;
 
@@ -33,6 +34,9 @@ try {
 
   // Every widget and tab grid adds its own key listener.
   renderer.keyInput.setMaxListeners(0);
+
+  // Take the terminal's colours before the first frame.
+  await startTheme(renderer);
 
   loadAllSounds();
 
