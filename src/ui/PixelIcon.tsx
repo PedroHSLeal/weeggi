@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import {
   NativeImage,
   resolveImageRenderProtocol,
@@ -332,28 +332,54 @@ function imageCellSize(renderer: CliRenderer): CellSize | null {
   return width >= 4 && height >= 4 ? { width, height } : null;
 }
 
+type CellStore = {
+  get: () => CellSize | null;
+  subscribe: (onChange: () => void) => () => void;
+};
+
+const cellStores = new WeakMap<CliRenderer, CellStore>();
+
+/**
+ * One renderer subscription shared by every icon. Each icon listening on its
+ * own passes EventEmitter's 10-listener limit as soon as a few widgets are
+ * open, and Node prints a "possible memory leak" warning.
+ */
+function cellStore(renderer: CliRenderer): CellStore {
+  const existing = cellStores.get(renderer);
+  if (existing) return existing;
+  let current = imageCellSize(renderer);
+  const subscribers = new Set<() => void>();
+  const update = () => {
+    const next = imageCellSize(renderer);
+    if (current?.width === next?.width && current?.height === next?.height) return;
+    current = next;
+    for (const notify of subscribers) notify();
+  };
+  const store: CellStore = {
+    get: () => current,
+    subscribe(onChange) {
+      if (subscribers.size === 0) {
+        update();
+        renderer.on("capabilities", update);
+        renderer.on("resize", update);
+      }
+      subscribers.add(onChange);
+      return () => {
+        subscribers.delete(onChange);
+        if (subscribers.size > 0) return;
+        renderer.off("capabilities", update);
+        renderer.off("resize", update);
+      };
+    },
+  };
+  cellStores.set(renderer, store);
+  return store;
+}
+
 /** The terminal's cell size in pixels when it can show image icons, else null. */
 function useImageCellSize(): CellSize | null {
-  const renderer = useRenderer();
-  const [cell, setCell] = useState(() => imageCellSize(renderer));
-  useEffect(() => {
-    const update = () => {
-      const next = imageCellSize(renderer);
-      setCell((prev) =>
-        prev?.width === next?.width && prev?.height === next?.height
-          ? prev
-          : next,
-      );
-    };
-    update();
-    renderer.on("capabilities", update);
-    renderer.on("resize", update);
-    return () => {
-      renderer.off("capabilities", update);
-      renderer.off("resize", update);
-    };
-  }, [renderer]);
-  return cell;
+  const store = cellStore(useRenderer());
+  return useSyncExternalStore(store.subscribe, store.get);
 }
 
 /**
