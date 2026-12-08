@@ -49,20 +49,25 @@ const MAX_ACTIONS = 4;
 // (plan 02, "Topbar actions").
 const GRIP = "⣿";
 const FOCUS_MARKER = "●";
-const RESIZE_CORNER = "▗";
 
 /** Dims the body of the widget being dragged (plan 02, "Dragging"). */
 const DRAG_DIM = RGBA.fromValues(0.12, 0.12, 0.13, 0.6);
 
 type MouseHandler = (event: MouseEvent) => void;
 
-/** Mouse handlers the shell attaches to the topbar or the resize corner. */
+/** Mouse handlers the shell attaches to the topbar or a resize border. */
 export type DragHandlers = {
   onMouseDown?: MouseHandler;
   onMouseDrag?: MouseHandler;
   onMouseDragEnd?: MouseHandler;
   onMouseUp?: MouseHandler;
 };
+
+/** The sides and corners of the trim border that resize the widget. */
+export type ResizeEdge =
+  "left" | "right" | "bottom" | "bottomLeft" | "bottomRight";
+
+export type ResizeHandles = Record<ResizeEdge, DragHandlers>;
 
 type Props = {
   id: string;
@@ -79,8 +84,11 @@ type Props = {
   dragging?: boolean;
   /** Drag handle: the whole topbar. */
   topbarHandlers?: DragHandlers;
-  /** Resize handle: the bottom-right cell, shown on hover and focus. */
-  resizeHandlers?: DragHandlers;
+  /**
+   * Arrange mode: a trim border on the left, right and bottom edges (and the
+   * bottom corners); dragging one resizes the widget from that side.
+   */
+  resizeHandlers?: ResizeHandles;
   children: ReactNode;
 };
 
@@ -110,7 +118,6 @@ export function WidgetContainer({
   const [title, setTitle] = useState<string | undefined>();
   const [actions, setActions] = useState<WidgetAction[]>([]);
   const [hovered, setHovered] = useState(false);
-  const [bodyHovered, setBodyHovered] = useState(false);
   const [ownCollapsed, setOwnCollapsed] = useState(collapsedProp ?? false);
   const collapsed = onCollapsedChange ? (collapsedProp ?? false) : ownCollapsed;
   const setCollapsed = onCollapsedChange ?? setOwnCollapsed;
@@ -164,8 +171,6 @@ export function WidgetContainer({
         setWidth(this.width);
       }}
       onMouseDown={() => setActiveWidget(id)}
-      onMouseOver={() => setBodyHovered(true)}
-      onMouseOut={() => setBodyHovered(false)}
     >
       <box
         height={1}
@@ -246,18 +251,85 @@ export function WidgetContainer({
         />
       )}
 
-      {resizeHandlers && !collapsed && (focused || bodyHovered) && (
-        <text
-          position="absolute"
-          right={0}
-          bottom={0}
-          zIndex={2}
-          content={RESIZE_CORNER}
-          fg={TOKENS.text.muted}
-          {...resizeHandlers}
-        />
+      {resizeHandlers && !collapsed && (
+        <ResizeBorder handlers={resizeHandlers} />
       )}
     </box>
+  );
+}
+
+/**
+ * The trim border shown in arrange mode, over the body's padding (so it
+ * hides no content): `│` on the left and right, `─` along the bottom, `╰ ╯`
+ * at the corners. The part under the pointer turns white.
+ */
+function ResizeBorder({ handlers }: { handlers: ResizeHandles }) {
+  const [hovered, setHovered] = useState<ResizeEdge | null>(null);
+  const color = (edge: ResizeEdge) =>
+    hovered === edge ? TOKENS.primary : TOKENS.text.muted;
+  const hover = (edge: ResizeEdge) => ({
+    onMouseOver: () => setHovered(edge),
+    onMouseOut: () => setHovered((h) => (h === edge ? null : h)),
+    ...handlers[edge],
+  });
+
+  return (
+    <>
+      {/* Below the topbar (it moves the widget), down to the bottom row. */}
+      <box
+        position="absolute"
+        left={0}
+        top={1}
+        bottom={0}
+        width={1}
+        zIndex={2}
+        border={["left"]}
+        borderColor={color("left")}
+        {...hover("left")}
+      />
+      <box
+        position="absolute"
+        right={0}
+        top={1}
+        bottom={0}
+        width={1}
+        zIndex={2}
+        border={["right"]}
+        borderColor={color("right")}
+        {...hover("right")}
+      />
+      <box
+        position="absolute"
+        left={0}
+        right={0}
+        bottom={0}
+        height={1}
+        zIndex={3}
+        border={["bottom"]}
+        borderColor={color("bottom")}
+        {...hover("bottom")}
+      />
+      <text
+        position="absolute"
+        left={0}
+        bottom={0}
+        zIndex={4}
+        content="╰"
+        fg={color("bottomLeft")}
+        selectable={false}
+        {...hover("bottomLeft")}
+      />
+      <text
+        position="absolute"
+        right={0}
+        bottom={0}
+        zIndex={4}
+        content="╯"
+        fg={color("bottomRight")}
+        selectable={false}
+        {...hover("bottomRight")}
+      />
+    </>
   );
 }
 

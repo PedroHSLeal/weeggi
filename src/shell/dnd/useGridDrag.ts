@@ -4,7 +4,11 @@ import type {
   MouseEvent,
   ScrollBoxRenderable,
 } from "@opentui/core";
-import type { DragHandlers } from "../../ui/WidgetContainer";
+import type {
+  DragHandlers,
+  ResizeEdge,
+  ResizeHandles,
+} from "../../ui/WidgetContainer";
 import { SPACING } from "../../ui/tokens";
 import { useArrange } from "../arrange";
 import { columnWidth } from "../grid/breakpoints";
@@ -24,8 +28,24 @@ import { useDrag } from "./DragContext";
 /** Pointer travel (cells) before a press on the topbar becomes a drag. */
 const DRAG_THRESHOLD = 1;
 
+/** Which sides of the widget a resize handle moves. */
+const EDGE_SIDES: Record<
+  ResizeEdge,
+  { left: boolean; right: boolean; bottom: boolean }
+> = {
+  left: { left: true, right: false, bottom: false },
+  right: { left: false, right: true, bottom: false },
+  bottom: { left: false, right: false, bottom: true },
+  bottomLeft: { left: true, right: false, bottom: true },
+  bottomRight: { left: false, right: true, bottom: true },
+};
+
+const EDGES = Object.keys(EDGE_SIDES) as ResizeEdge[];
+
 type Press = {
   kind: "move" | "resize";
+  /** Resize: the handle that was pressed. */
+  edge?: ResizeEdge;
   widgetId: string;
   startX: number;
   startY: number;
@@ -39,7 +59,8 @@ type Press = {
 
 /**
  * Mouse drag and resize for one tab's grid (plan 01, "Drag and drop and
- * resize"): a press on the topbar or the resize corner turns into a drag
+ * resize"): a press on the topbar or a resize border (left, right, bottom
+ * and the bottom corners, drawn in arrange mode) turns into a drag
  * after the pointer moves; every move updates a preview the grid draws
  * (other widgets reflow live); releasing saves it, or moves the widget to
  * the tab label under the pointer. `Esc` cancels (DragContext).
@@ -69,7 +90,12 @@ export function useGridDrag({
       return { x: e.x - (box?.x ?? 0), y: e.y - (box?.y ?? 0) };
     };
 
-    const begin = (kind: Press["kind"], widgetId: string, e: MouseEvent) => {
+    const begin = (
+      kind: Press["kind"],
+      widgetId: string,
+      e: MouseEvent,
+      edge?: ResizeEdge,
+    ) => {
       if (e.button !== 0) return;
       const { tab, geometry } = latest.current;
       const stored = geometry.placements[tab.id] ?? [];
@@ -83,6 +109,7 @@ export function useGridDrag({
       const at = local(e);
       press.current = {
         kind,
+        edge,
         widgetId,
         startX: e.x,
         startY: e.y,
@@ -111,18 +138,29 @@ export function useGridDrag({
         };
       }
 
-      // Resize: the pointer is on the last column / row of the widget.
-      const lastColumn = Math.floor(at.x / colW);
-      const lastRow = at.y - p.top;
-      return {
-        x: p.origin.x,
-        y: p.origin.y,
-        w: Math.min(
+      // Resize: the pointer is on the column / row the dragged side should
+      // end on; the other sides stay where they are.
+      const sides = EDGE_SIDES[p.edge ?? "bottomRight"];
+      const column = Math.max(0, Math.floor(at.x / colW));
+      const rightEnd = p.origin.x + p.origin.w;
+
+      let x = p.origin.x;
+      let w = p.origin.w;
+      if (sides.right) {
+        w = Math.min(
           geometry.columns - p.origin.x,
-          Math.max(limits.minW, lastColumn - p.origin.x + 1),
-        ),
-        h: Math.max(limits.minH, lastRow + 1 + SPACING.gap),
-      };
+          Math.max(limits.minW, column - p.origin.x + 1),
+        );
+      } else if (sides.left) {
+        x = Math.max(0, Math.min(column, rightEnd - limits.minW));
+        w = rightEnd - x;
+      }
+
+      const h = sides.bottom
+        ? Math.max(limits.minH, at.y - p.top + 1 + SPACING.gap)
+        : p.origin.h;
+
+      return { x, y: p.origin.y, w, h };
     };
 
     const autoScroll = (e: MouseEvent) => {
@@ -182,20 +220,26 @@ export function useGridDrag({
       }
     };
 
-    const handlers = (kind: Press["kind"], widgetId: string): DragHandlers => ({
-      onMouseDown: (e) => begin(kind, widgetId, e),
+    const handlers = (
+      kind: Press["kind"],
+      widgetId: string,
+      edge?: ResizeEdge,
+    ): DragHandlers => ({
+      onMouseDown: (e) => begin(kind, widgetId, e, edge),
     });
 
     const cache = new Map<
       string,
-      { topbar: DragHandlers; resize: DragHandlers }
+      { topbar: DragHandlers; resize: ResizeHandles }
     >();
     return (widgetId: string) => {
       let entry = cache.get(widgetId);
       if (!entry) {
         entry = {
           topbar: handlers("move", widgetId),
-          resize: handlers("resize", widgetId),
+          resize: Object.fromEntries(
+            EDGES.map((edge) => [edge, handlers("resize", widgetId, edge)]),
+          ) as ResizeHandles,
         };
         cache.set(widgetId, entry);
       }

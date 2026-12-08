@@ -117,7 +117,7 @@ Moving or resizing a widget changes the arrangement for the current column count
 With the mouse:
 
 - **Move:** drag a widget by its topbar. Corner marks show where it will land and the other widgets make room as you go. Drop it on a tab label to move it to the bottom of that tab. Near the top or bottom edge the grid scrolls. `Esc` cancels the drag.
-- **Resize:** drag the `▗` corner (bottom right, shown on hover and on the active widget).
+- **Resize:** in arrange mode each widget has a trim border on its left, right and bottom edges (`│ ─ ╰ ╯`). Drag a side to change the width or height from that side, or a bottom corner to change both. The part under the pointer turns white.
 
 Without the mouse, use the keyboard (see [Keyboard](#keyboard)) or the `◫` menu in the widget's topbar, which also works in terminals that do not pass `Ctrl+Shift+arrows` through. The `◫` menu can also move the widget to another tab (its state, e.g. a running countdown, starts over there).
 
@@ -191,7 +191,7 @@ The presets are not saved: changes made while using one are lost on exit.
 
 ## Third-party widgets
 
-> **Only install widgets you trust.** A widget runs inside weeggi with the same access to your computer as weeggi itself (files, network, everything), like an editor extension. weeggi prints the widgets it loaded when it exits.
+> **Only install widgets you trust.** A widget runs inside weeggi with the same access to your computer as weeggi itself (files, network, everything), like an editor extension. When weeggi starts, a dialog lists the widgets it loaded and the ones that failed (Enter or Esc closes it).
 
 ### Installing
 

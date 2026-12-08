@@ -10,7 +10,7 @@ import { flushLayout } from "./shell/layout/store";
 let renderer: CliRenderer;
 
 try {
-  const { loaded, notices } = await args();
+  const { loaded, notices, widgets } = await args();
 
   // Printed before the renderer takes over the screen, so they stay visible
   // in the terminal after weeggi exits.
@@ -37,7 +37,7 @@ try {
   loadAllSounds();
 
   const root = createRoot(renderer);
-  root.render(<App loaded={loaded} />);
+  root.render(<App loaded={loaded} widgets={widgets} />);
 } catch (error) {
   if (error instanceof CliError) {
     console.error(error.message);

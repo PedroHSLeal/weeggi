@@ -5,6 +5,7 @@ import {
   useWidgetFocused,
   useWidgetSize,
   type DragHandlers,
+  type ResizeHandles,
   type WidgetAction,
 } from "../ui/WidgetContainer";
 import { TOKENS } from "../ui/tokens";
@@ -31,7 +32,7 @@ type Props = {
   arranging?: boolean;
   dragging?: boolean;
   topbarHandlers?: DragHandlers;
-  resizeHandlers?: DragHandlers;
+  resizeHandlers?: ResizeHandles;
 };
 
 /** Mounts one widget instance in its container at its place in the grid. */

@@ -1,4 +1,11 @@
-import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import type {
   BoxRenderable,
   KeyEvent,
@@ -17,6 +24,8 @@ import { newTab, useLayout } from "./layout/store";
 import type { LayoutFile, Tab } from "./layout/types";
 import { RenameTabDialog } from "./dialogs/RenameTabDialog";
 import { WidgetMenuDialog } from "./dialogs/WidgetMenuDialog";
+import { WidgetWarningDialog } from "./dialogs/WidgetWarningDialog";
+import { THIRD_PARTY_PATH, type LoadReport } from "./plugins/loader";
 import {
   ArrangeModeProvider,
   ArrangeProvider,
@@ -74,24 +83,54 @@ export function useGridGeometry(
  * weeggi's shell: the tab bar above the active tab's dashboard grid. All
  * tabs stay mounted, so hidden timers keep running.
  */
-export function Shell() {
+export function Shell({ widgets }: { widgets?: LoadReport }) {
   return (
     <ArrangeModeProvider>
       <ModalHostProvider>
         {(host, dialog) => (
-          <ShellFrame suspended={host.isOpen} dialog={dialog} />
+          <ShellFrame
+            suspended={host.isOpen}
+            dialog={dialog}
+            widgets={widgets}
+          />
         )}
       </ModalHostProvider>
     </ArrangeModeProvider>
   );
 }
 
+/**
+ * Once at startup, after the dashboard has mounted: warns about the
+ * third-party widgets that were found.
+ */
+function WidgetWarning({ report }: { report?: LoadReport }) {
+  const modal = useShellModal();
+  const shown = useRef(false);
+
+  useEffect(() => {
+    if (shown.current || !report) return;
+    if (report.loaded.length + report.failed.length === 0) return;
+    shown.current = true;
+    modal.show(
+      <WidgetWarningDialog
+        folder={THIRD_PARTY_PATH}
+        report={report}
+        onClose={modal.close}
+      />,
+    );
+  }, [report, modal]);
+
+  return null;
+}
+
 function ShellFrame({
   suspended,
   dialog,
+  widgets,
 }: {
   suspended: boolean;
   dialog: ReactNode;
+  widgets?: LoadReport;
 }) {
   const { layout } = useLayout();
   const [areaWidth, setAreaWidth] = useState(0);
@@ -131,6 +170,8 @@ function ShellFrame({
                     geometry={geometry}
                   />
                 ))}
+              {/* After the tabs, so it opens once the dashboard has mounted. */}
+              {areaWidth > 0 && <WidgetWarning report={widgets} />}
             </box>
             {dialog}
           </PointerRoot>

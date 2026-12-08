@@ -34,7 +34,7 @@ no matter who wrote them:
 | Topbar | Height 1 row, `paddingX={1}`, background `container.topbar`. Left: drag grip `⣿` + title (bold). Right: action icons, separated by 2 spaces. |
 | Body | Background `container.body`, `paddingX={2}`, `paddingY={1}`. |
 | Gap between widgets | 1 cell (row and column), shell background showing through. |
-| Corners/borders | None. Do not use `borderStyle` or `title` on boxes inside widgets either; nest sections with `container.surface`. |
+| Corners/borders | None (the one exception is the shell's resize border in arrange mode, see "Grid affordances"). Do not use `borderStyle` or `title` on boxes inside widgets either; nest sections with `container.surface`. |
 
 ## Colour tokens
 
@@ -151,8 +151,12 @@ container has **no automatic collapse and no automatic icon hiding**.
 ## Grid affordances
 
 - **Drag handle:** the whole topbar (the `⣿` grip is the visual hint).
-- **Resize corner:** the bottom-right cell of the body shows `▗` in `text.muted`
-  on hover/focus; dragging it resizes the widget.
+- **Resize border (arrange mode only):** a trim border over the body's
+  padding on the left, right and bottom edges, `│ ─` with `╰ ╯` corners, in
+  `text.muted`; the part under the pointer turns `primary`. Dragging a side
+  resizes the widget from that side (the left one keeps the right edge in
+  place); a bottom corner changes width and height. The topbar stays the
+  move handle, so there is no top border.
 - **Ghost outline** while dragging/resizing: the target cells drawn with
   `dragIndicator` corners on `shell.background`.
 
@@ -194,7 +198,7 @@ keeps focus visible.
   dialog title, gray body. Since phase 4 they are shown above the whole shell
   through `useShellModal()` (`src/ui/modalHost.tsx`).
 - Dragging (phase 6): the body is dimmed with a translucent overlay; the
-  `▗` resize corner shows on hover and focus; the ghost outline is four
+  resize border shows in arrange mode; the ghost outline is four
   corner marks.
 - Shell actions: `≡` (the widget's settings) after the collapse toggle; in
   arrange mode `◫` (layout menu: size, move, other tab, remove) and `×`

@@ -3,12 +3,15 @@ import { useConsoleOverlay } from "./hooks/useConsoleOverlay";
 import { Shell } from "./shell/Shell";
 import { LayoutProvider } from "./shell/layout/store";
 import type { LoadedLayout } from "./shell/layout/layoutService";
+import type { LoadReport } from "./shell/plugins/loader";
 
 type Props = {
   loaded: Pick<LoadedLayout, "layout" | "savePath" | "changed">;
+  /** Third-party widgets found at startup; any shows a warning dialog. */
+  widgets?: LoadReport;
 };
 
-export function App({ loaded }: Props) {
+export function App({ loaded, widgets }: Props) {
   useConsoleOverlay();
 
   return (
@@ -18,7 +21,7 @@ export function App({ loaded }: Props) {
         savePath={loaded.savePath}
         saveNow={loaded.changed}
       >
-        <Shell />
+        <Shell widgets={widgets} />
       </LayoutProvider>
     </Suspense>
   );

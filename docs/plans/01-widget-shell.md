@@ -390,7 +390,8 @@ Each phase is shippable and keeps the app working.
 - SDK: `src/sdk.ts` (the `weeggi` module; `tsconfig.json` maps it for
   authors in this repo). It adds `useWidgetStorage()`
   (`src/widgets/instance.ts`), `useWidgetKeyboard()` and `useWidgetFocused()`.
-- Startup notices list the loaded widgets with the trust warning, and each
+- At startup a dialog in the app (`WidgetWarningDialog`) lists the loaded
+  widgets with the trust warning, and each
   failure. `weeggi --check-widgets` prints the report and exits 1 on any
   failure. A module that exports `hostReact` is also checked for sharing the
   host's React.
@@ -408,7 +409,8 @@ Each phase is shippable and keeps the app working.
 - Arranging moved out of the widgets into **arrange mode**: the tab bar's
   `Arrange` button (`Done` while on), `Ctrl+L`, `Esc` to leave
   (`useArrangeMode()` in `src/shell/arrange.tsx`). Only in arrange mode do
-  the topbar drag, the `▗` resize corner, `Ctrl+(Shift+)arrows`, the layout
+  the topbar drag, the resize trim border (left, right, bottom and the
+  bottom corners, `│ ─ ╰ ╯`; it replaced the `▗` corner), `Ctrl+(Shift+)arrows`, the layout
   menu `◫` (the former `≡` menu) and `×` remove work; the grip `⣿` shows
   only then. Outside it `Ctrl+←/→` reach the widget again (word jumps in the
   drafts editor).

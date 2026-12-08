@@ -41,17 +41,8 @@ export async function args() {
     process.exit(printWidgetCheck(widgets));
   }
 
-  if (widgets.loaded.length > 0) {
-    const list = widgets.loaded.map((w) => `${w.type} (${w.file})`).join(", ");
-    notices.push(
-      `loaded third-party widgets from ${THIRD_PARTY_PATH}: ${list}. They run with full access to your computer; only install widgets you trust`,
-    );
-  }
-  for (const failure of widgets.failed) {
-    notices.push(
-      `could not load the widget ${failure.file}: ${failure.reason}`,
-    );
-  }
+  // Which third-party widgets loaded (and failed) is shown in a dialog
+  // inside the app (WidgetWarningDialog), not printed here.
 
   // -p/-s/-l/-i are the defaults for every timer that does not set its own.
   setTimerDefaults(parsePomodoro(cliArgs));
@@ -65,7 +56,7 @@ export async function args() {
   const movedDrafts = await migrateLegacyDrafts(firstDrafts?.id);
   if (movedDrafts) notices.push(movedDrafts);
 
-  return { loaded, notices };
+  return { loaded, notices, widgets };
 }
 
 function parseCliArgs() {
