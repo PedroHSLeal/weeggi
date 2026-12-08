@@ -67,6 +67,28 @@ const DEFAULT_STATIONS: Station[] = [
     name: "SomaFM Groove Salad",
     url: "https://ice2.somafm.com/groovesalad-128-mp3",
   },
+  { name: "I♥Chillhop", url: "https://streams.ilovemusic.de/iloveradio17.mp3" },
+  {
+    name: "lalo-fi radio",
+    url: "https://radio.lalo-fi.com/listen/lalo-fi/radio.mp3",
+  },
+  { name: "Nightride Chillsynth", url: "https://stream.nightride.fm/chillsynth.mp3" },
+  { name: "SomaFM Beat Blender", url: "https://ice1.somafm.com/beatblender-128-mp3" },
+  {
+    name: "SomaFM Groove Salad Classic",
+    url: "https://ice1.somafm.com/gsclassic-128-mp3",
+  },
+  { name: "SomaFM Vaporwaves", url: "https://ice1.somafm.com/vaporwaves-128-mp3" },
+  { name: "SomaFM Drone Zone", url: "https://ice1.somafm.com/dronezone-128-mp3" },
+  {
+    name: "Radio Paradise Mellow",
+    url: "https://stream.radioparadise.com/mellow-192",
+  },
+  {
+    name: "CalmFlow Chillstep",
+    url: "https://stream.24dubstep.pl/listen/chillstep/mp3_best",
+  },
+  { name: "I♥Music & Chill", url: "https://streams.ilovemusic.de/iloveradio10.mp3" },
 ];
 
 const DEFAULTS: RadioSettings = {
