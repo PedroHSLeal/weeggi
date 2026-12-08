@@ -263,7 +263,7 @@ The SDK (`import { ... } from "weeggi"`):
 
 | Export | Use |
 |---|---|
-| `useWidgetTopbar(title, actions?)` | Topbar title and up to 4 icon actions |
+| `useWidgetTopbar(title, actions?)` | Topbar title and up to 4 icon actions (see [Topbar icons](#topbar-icons)) |
 | `useWidgetSize()`, `useWidgetBreakpoints(sizes)` | The widget's content size, to adapt the layout |
 | `useWidgetKeyboard(handler)` | Keys, only while the widget is active |
 | `useWidgetFocused()` | Whether the widget is active |
@@ -271,6 +271,22 @@ The SDK (`import { ... } from "weeggi"`):
 | `useShellModal()` | `show(<Modal ...>)` / `close()`: a dialog above the whole app |
 | `Button`, `Modal`, `Show`, `TOKENS`, `SPACING` | The design system (see [Design Gallery](#design-gallery)) |
 | `TextField`, `useFormFocus(count, onLast)` | A labelled input for settings dialogs, and `Tab` / `Enter` between fields |
+
+### Topbar icons
+
+An action is `{ icon, svg?, label, onPress }`. `icon` is one single-width character (`+ ↻ ▷ ✓`). `svg` is optional SVG markup:
+
+```tsx
+const PLUS = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9" shape-rendering="crispEdges"><path d="M4 0h1v9H4zM0 4h9v1H0z" fill="currentColor"/></svg>`;
+
+useWidgetTopbar("Counter", useMemo(() => [{ icon: "+", svg: PLUS, label: "add", onPress: add }], [add]));
+```
+
+On terminals that can show images (Kitty graphics or Sixel: Kitty, Ghostty, WezTerm, foot, Windows Terminal 1.22+), weeggi draws topbar and tab icons as real pixels at the terminal's cell size, which is sharper than a font glyph. The shell's own icons (`▾ ▸ ≡ ◫ ×`) have built-in drawings; an action's `svg` is used for its icon. Elsewhere, and if the SVG doesn't parse, the `icon` character is shown.
+
+- The icon area is a square of about 9×9 px. Draw for it: `viewBox="0 0 9 9"`, whole-pixel coordinates and `shape-rendering="crispEdges"` keep lines sharp. Larger icon sets work but look soft.
+- `currentColor` becomes the topbar text colour. Leave the background empty; the shell fills it.
+- Set `WEEGGI_ICONS=glyph` to always use the text characters.
 
 ## Keyboard
 

@@ -30,6 +30,7 @@
   "dependencies": {
     "@opentui/core": "^0.9.17",
     "@opentui/react": "^0.9.17",
+    "@resvg/resvg-wasm": "^2.6.2",
     "react": "^19.3.1"
   }
 }

@@ -69,11 +69,18 @@ function WithActions() {
     () => [
       { icon: "○", label: "reset", onPress: () => setCount(0) },
       { icon: "▷", label: "add", onPress: () => setCount((n) => n + 1) },
+      {
+        icon: "+",
+        // SVG icon: a pixel-aligned plus, on terminals that show images.
+        svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9" shape-rendering="crispEdges"><path d="M4 0h1v9H4zM0 4h9v1H0z" fill="currentColor"/></svg>`,
+        label: "add ten",
+        onPress: () => setCount((n) => n + 10),
+      },
     ],
     [],
   );
   useWidgetTopbar(`Actions · ${count}`, actions);
-  return <Muted content="Topbar icons: hover them, click ▷ / ○" />;
+  return <Muted content="Topbar icons: hover them, click ▷ / ○ / + (SVG)" />;
 }
 
 function Crash(): ReactNode {

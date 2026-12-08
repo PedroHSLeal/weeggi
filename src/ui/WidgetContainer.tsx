@@ -19,11 +19,19 @@ import {
 import { useKeyboard } from "@opentui/react";
 import { useFocus } from "../context/focusContext";
 import { Button } from "./Button";
+import { PixelIcon } from "./PixelIcon";
 import { SPACING, TOKENS } from "./tokens";
 
 /** A one-character icon in the widget topbar. */
 export type WidgetAction = {
+  /** One character; also the fallback when `svg` can't be shown. */
   icon: string;
+  /**
+   * Optional SVG markup, drawn as pixels where the terminal can show images
+   * (Kitty graphics, Sixel). Draw it for a ~9×9 px square; `currentColor`
+   * becomes the topbar text colour.
+   */
+  svg?: string;
   /** What the icon does; used as a fallback label and for tests. */
   label: string;
   onPress: () => void;
@@ -200,7 +208,11 @@ export function WidgetContainer({
           )}
         />
         {allActions.map((action) => (
-          <TopbarAction key={action.label} action={action} />
+          <TopbarAction
+            key={action.label}
+            action={action}
+            barColor={barColor}
+          />
         ))}
       </box>
 
@@ -351,25 +363,39 @@ function topbarLabel(
   return full.slice(0, room - 1) + "…";
 }
 
-function TopbarAction({ action }: { action: WidgetAction }) {
+function TopbarAction({
+  action,
+  barColor,
+}: {
+  action: WidgetAction;
+  barColor: RGBA;
+}) {
   const [hovered, setHovered] = useState(false);
 
   return (
-    <text
+    <box
       // Two spaces between icons (plan 02); the icon itself is padded.
       marginLeft={1}
-      content={` ${action.icon} `}
-      fg={TOKENS.container.topbarText}
-      // The background stays the topbar's; hovering only makes it bold.
-      attributes={hovered ? TextAttributes.BOLD : TextAttributes.NONE}
-      selectable={false}
+      paddingX={1}
+      height={1}
+      flexShrink={0}
+      flexDirection="row"
       onMouseOver={() => setHovered(true)}
       onMouseOut={() => setHovered(false)}
       onMouseDown={(e) => {
         e.stopPropagation();
         action.onPress();
       }}
-    />
+    >
+      <PixelIcon
+        glyph={action.icon}
+        svg={action.svg}
+        fg={TOKENS.container.topbarText}
+        bg={barColor}
+        // The background stays the topbar's; hovering only makes it bold.
+        bold={hovered}
+      />
+    </box>
   );
 }
 

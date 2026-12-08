@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { TextAttributes, type BoxRenderable } from "@opentui/core";
+import { TextAttributes, type BoxRenderable, type RGBA } from "@opentui/core";
+import { PixelIcon } from "../ui/PixelIcon";
 import { TOKENS } from "../ui/tokens";
 import type { Tab } from "./layout/types";
 
@@ -198,24 +199,32 @@ function TabLabel({
         attributes={active ? TextAttributes.BOLD : TextAttributes.NONE}
         onMouseDown={onPress}
       />
-      {onClose && <CloseIcon onPress={onClose} />}
+      {onClose && <CloseIcon onPress={onClose} bg={bg} />}
     </box>
   );
 }
 
-function CloseIcon({ onPress }: { onPress: () => void }) {
+function CloseIcon({ onPress, bg }: { onPress: () => void; bg: RGBA }) {
   const [hovered, setHovered] = useState(false);
   return (
-    <text
-      content="× "
-      fg={hovered ? TOKENS.danger : TOKENS.onPrimary}
+    <box
+      height={1}
+      flexShrink={0}
+      flexDirection="row"
+      paddingRight={1}
       onMouseOver={() => setHovered(true)}
       onMouseOut={() => setHovered(false)}
       onMouseDown={(e) => {
         e.stopPropagation();
         onPress();
       }}
-    />
+    >
+      <PixelIcon
+        glyph="×"
+        fg={hovered ? TOKENS.danger : TOKENS.onPrimary}
+        bg={bg}
+      />
+    </box>
   );
 }
 
