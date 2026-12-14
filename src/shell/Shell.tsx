@@ -11,8 +11,7 @@ import type {
   KeyEvent,
   ScrollBoxRenderable,
 } from "@opentui/core";
-import { useKeyboard } from "@opentui/react";
-import { FocusProvider } from "../context/focusContext";
+import { FocusProvider, useShellKeyboard } from "../context/focusContext";
 import { ModalHostProvider, useShellModal } from "../ui/modalHost";
 import { TOKENS } from "../ui/tokens";
 import { getWidget } from "../widgets/registry";
@@ -86,7 +85,9 @@ export function useGridGeometry(
   return useMemo(() => {
     const full = geometryAt(layout.tabs, areaWidth);
     const scrolls = gridHeight(full.display[activeTab] ?? []) > areaHeight;
-    return scrolls ? geometryAt(layout.tabs, areaWidth - SCROLLBAR_WIDTH) : full;
+    return scrolls
+      ? geometryAt(layout.tabs, areaWidth - SCROLLBAR_WIDTH)
+      : full;
   }, [layout.tabs, activeTab, areaWidth, areaHeight]);
 }
 
@@ -170,7 +171,9 @@ function ShellFrame({
               onSizeChange={function (this: BoxRenderable) {
                 const { width, height } = this;
                 setArea((a) =>
-                  a.width === width && a.height === height ? a : { width, height },
+                  a.width === width && a.height === height
+                    ? a
+                    : { width, height },
                 );
               }}
             >
@@ -226,18 +229,22 @@ function ArrangeKeys({ suspended }: { suspended: boolean }) {
   const { moveWidget, resizeWidget } = useArrange();
   const { arranging } = useArrangeMode();
 
-  useKeyboard((key) => {
-    const direction = ARROWS[key.name];
-    if (!arranging || suspended || !activeWidgetId) return;
-    if (!direction || !key.ctrl || key.meta) return;
-    // Keep the arrow from reaching a focused editor.
-    key.preventDefault();
-    // Until one is chosen, the focus is the first widget in reading order;
-    // pin it, so it stays on the widget that moves.
-    setActiveWidget(activeWidgetId);
-    if (key.shift) resizeWidget(activeWidgetId, direction);
-    else moveWidget(activeWidgetId, direction);
-  });
+  useShellKeyboard(
+    (key) => {
+      const direction = ARROWS[key.name];
+      if (!arranging || suspended || !activeWidgetId) return;
+      if (!direction || !key.ctrl || key.meta) return;
+      // Arrange mode owns these: keep them from the widget and its editor.
+      key.preventDefault();
+      key.stopPropagation();
+      // Until one is chosen, the focus is the first widget in reading order;
+      // pin it, so it stays on the widget that moves.
+      setActiveWidget(activeWidgetId);
+      if (key.shift) resizeWidget(activeWidgetId, direction);
+      else moveWidget(activeWidgetId, direction);
+    },
+    { capture: true },
+  );
 
   return null;
 }
@@ -302,15 +309,30 @@ function ShellTabBar({
     [layout.tabs, dispatch, modal],
   );
 
-  useKeyboard((key) => {
-    if (suspended) return;
-    // Esc leaves arrange mode (while dragging it cancels the drag instead).
-    if (key.name === "escape" && arranging && !drag) {
+  // Esc leaves arrange mode (while dragging it cancels the drag instead),
+  // before the widget sees it.
+  useShellKeyboard(
+    (key) => {
+      if (suspended || key.name !== "escape" || !arranging || drag) return;
+      key.preventDefault();
+      key.stopPropagation();
       setArranging(false);
-      return;
-    }
+    },
+    { capture: true },
+  );
+
+  useShellKeyboard((key, { typing }) => {
+    if (suspended) return;
     const action = tabKey(key);
     if (action === null) return;
+    // Ctrl+T / Ctrl+N / Ctrl+L belong to an editor or terminal that has the
+    // keyboard; the Alt keys and Ctrl+PgUp/PgDn always switch tabs.
+    if (
+      typing &&
+      (action === "new" || action === "widget" || action === "arrange")
+    ) {
+      return;
+    }
     key.preventDefault();
 
     const index = layout.tabs.findIndex((t) => t.id === activeTab.id);

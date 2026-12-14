@@ -16,8 +16,7 @@ import {
   type KeyEvent,
   type MouseEvent,
 } from "@opentui/core";
-import { useKeyboard } from "@opentui/react";
-import { useFocus } from "../context/focusContext";
+import { useFocus, useKeyRoute } from "../context/focusContext";
 import { Button } from "./Button";
 import { PixelIcon } from "./PixelIcon";
 import { SPACING, TOKENS, mix } from "./tokens";
@@ -494,10 +493,16 @@ export function useWidgetFocused(): boolean {
   return useContext(FocusedContext);
 }
 
-/** Keyboard handler that only fires while this widget is focused. */
+/**
+ * Keyboard handler that only fires while this widget is focused. It runs
+ * before weeggi's shortcuts: `key.stopPropagation()` keeps a key from them
+ * (and from a focused input). Keys an input of the widget has focus for skip
+ * the shortcuts that clash with typing; `key.preventDefault()` hands such a
+ * key back to the shell instead of the input.
+ */
 export function useWidgetKeyboard(handler: (key: KeyEvent) => void) {
   const focused = useContext(FocusedContext);
-  useKeyboard((key) => {
+  useKeyRoute("widget", (key) => {
     if (focused) handler(key);
   });
 }

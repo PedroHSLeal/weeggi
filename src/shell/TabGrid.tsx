@@ -6,8 +6,7 @@ import {
   type RefObject,
 } from "react";
 import type { BoxRenderable, ScrollBoxRenderable } from "@opentui/core";
-import { useKeyboard } from "@opentui/react";
-import { useFocus } from "../context/focusContext";
+import { useFocus, useShellKeyboard } from "../context/focusContext";
 import { SPACING, TOKENS } from "../ui/tokens";
 import { columnWidth, type Columns } from "./grid/breakpoints";
 import { arrange, gridHeight, type Placement } from "./grid/engine";
@@ -88,8 +87,9 @@ export function TabGrid({
     [placements],
   );
 
-  useKeyboard((key) => {
-    if (!visible || suspended || !scroll.current) return;
+  // An editor or terminal that has the keyboard keeps PgUp / PgDn.
+  useShellKeyboard((key, { typing }) => {
+    if (!visible || suspended || typing || !scroll.current) return;
     if (key.name === "pageup" || key.name === "pagedown") {
       scroll.current.scrollBy(key.name === "pageup" ? -0.5 : 0.5, "viewport");
     }

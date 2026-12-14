@@ -2,11 +2,14 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
+  useEffectEvent,
   useMemo,
   useState,
   type ReactNode,
 } from "react";
-import { useKeyboard } from "@opentui/react";
+import type { KeyEvent } from "@opentui/core";
+import { useKeyboard, useRenderer } from "@opentui/react";
 
 type FocusContext = {
   /** The focused widget; undefined while a shell dialog is open. */
@@ -17,8 +20,31 @@ type FocusContext = {
 const FocusContext = createContext<FocusContext | null>(null);
 
 /**
+ * What a shell handler knows about the key: `typing` is true while an input
+ * of the active widget (an editor, an embedded terminal) has the keyboard and
+ * the widget did not hand the key back with `preventDefault()`. Shortcuts
+ * that clash with typing (Ctrl+T, Ctrl+L, PgUp...) leave such keys alone.
+ */
+export type ShellKeyInfo = { typing: boolean };
+type Handler = (key: KeyEvent, info: ShellKeyInfo) => void;
+type Entry = { call: Handler };
+
+/**
+ * The order keys travel in, like DOM events:
+ * - `capture`: shell modes that own the keyboard (arrange mode).
+ * - `widget`: the active widget's handlers (`useWidgetKeyboard`).
+ * - `shell`: the shell's shortcuts, only if nothing before them called
+ *   `key.stopPropagation()`.
+ */
+type Phase = "capture" | "widget" | "shell";
+type Router = Record<Phase, Set<Entry>>;
+
+const RouterContext = createContext<Router | null>(null);
+
+/**
  * Tracks which widget of the visible tab is focused; each tab remembers its
- * own. Keyboard shortcuts of a widget only fire while it is focused.
+ * own. Keyboard shortcuts of a widget only fire while it is focused, and
+ * reach the shell only when the widget lets them through.
  * Alt+N / Alt+P cycle through the tab's widgets in reading order.
  */
 export function FocusProvider({
@@ -34,7 +60,13 @@ export function FocusProvider({
   suspended?: boolean;
   children: ReactNode;
 }) {
+  const renderer = useRenderer();
   const [byTab, setByTab] = useState<Record<string, string>>({});
+  const [router] = useState<Router>(() => ({
+    capture: new Set(),
+    widget: new Set(),
+    shell: new Set(),
+  }));
 
   const remembered = byTab[tabId];
   const active =
@@ -47,16 +79,32 @@ export function FocusProvider({
     [tabId],
   );
 
-  useKeyboard((key) => {
+  const cycleFocus = (key: KeyEvent) => {
     if (suspended || order.length === 0) return;
     if (!key.meta || key.ctrl || (key.name !== "n" && key.name !== "p")) {
       return;
     }
-
     const step = key.name === "n" ? 1 : -1;
     const current = active ? order.indexOf(active) : -1;
     const next = (current + step + order.length) % order.length;
     setActiveWidget(order[next]!);
+  };
+
+  useKeyboard((key) => {
+    const run = (phase: Phase, info: ShellKeyInfo) => {
+      for (const entry of [...router[phase]]) {
+        entry.call(key, info);
+        if (key.propagationStopped) return true;
+      }
+      return false;
+    };
+    if (run("capture", { typing: false })) return;
+    if (run("widget", { typing: false })) return;
+    const typing =
+      !key.defaultPrevented && renderer.currentFocusedRenderable !== null;
+    // Alt+N / Alt+P always work, so a widget that takes every key can be left.
+    cycleFocus(key);
+    run("shell", { typing });
   });
 
   const value = useMemo(
@@ -67,7 +115,39 @@ export function FocusProvider({
     [active, suspended, setActiveWidget],
   );
 
-  return <FocusContext value={value}>{children}</FocusContext>;
+  return (
+    <RouterContext value={router}>
+      <FocusContext value={value}>{children}</FocusContext>
+    </RouterContext>
+  );
+}
+
+/** Registers a key handler at one phase of the FocusProvider's routing. */
+export function useKeyRoute(phase: Phase, handler: Handler) {
+  const router = useContext(RouterContext);
+  if (!router) {
+    throw new Error("useKeyRoute must be used within a FocusProvider");
+  }
+  const call = useEffectEvent(handler);
+  useEffect(() => {
+    const entry: Entry = { call: (key, info) => call(key, info) };
+    router[phase].add(entry);
+    return () => {
+      router[phase].delete(entry);
+    };
+  }, [router, phase]);
+}
+
+/**
+ * A shell shortcut: runs after the active widget, unless it stopped the key.
+ * `capture` runs it before the widget instead (for shell modes like arrange
+ * mode, whose keys win over the widget's).
+ */
+export function useShellKeyboard(
+  handler: Handler,
+  { capture = false }: { capture?: boolean } = {},
+) {
+  useKeyRoute(capture ? "capture" : "shell", handler);
 }
 
 export function useFocus(): FocusContext {
