@@ -48,16 +48,23 @@ import {
   useWidgetKeyboard,
   useWidgetSize,
   useWidgetTopbar,
-  useTokens,
   type RawSettings,
   type WidgetAction,
   type WidgetDefinition,
   type WidgetProps,
   type WidgetSettingsProps,
 } from "weeggi";
+import * as sdk from "weeggi";
 
 /** Lets `weeggi --check-widgets` confirm this module got the app's React. */
 export const hostReact = React;
+
+// `useTokens` arrived after the first weeggi builds with this widget. A
+// named import would stop the widget loading on those, so look it up: there
+// the colours never change, and a fixed object says so.
+const FIXED_TOKENS = {};
+const useTokens: () => object =
+  (sdk as { useTokens?: () => object }).useTokens ?? (() => FIXED_TOKENS);
 
 // The embedded terminal is not in @opentui/react's default catalogue.
 extend({ "embedded-terminal": EmbeddedTerminalRenderable });
