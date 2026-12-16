@@ -2,7 +2,11 @@ import { afterEach, expect, test } from "bun:test";
 import { useEffect, useRef } from "react";
 import type { TextareaRenderable } from "@opentui/core";
 import { testRender } from "@opentui/react/test-utils";
-import { FocusProvider, useShellKeyboard } from "../src/context/focusContext";
+import {
+  FocusProvider,
+  useFocus,
+  useShellKeyboard,
+} from "../src/context/focusContext";
 import { useWidgetKeyboard, WidgetContainer } from "../src/ui/WidgetContainer";
 
 (
@@ -92,4 +96,45 @@ test("capture handlers run before the widget", async () => {
   // A lone Esc waits a moment in case a sequence follows it.
   await new Promise((resolve) => setTimeout(resolve, 50));
   expect(log).toEqual(["capture:escape"]);
+});
+
+function Greedy({ log }: { log: Log }) {
+  useWidgetKeyboard((key) => {
+    log.push(`greedy:${key.name}`);
+    key.stopPropagation();
+  });
+  return null;
+}
+
+function ActiveProbe({ log }: { log: Log }) {
+  const { activeWidgetId } = useFocus();
+  useEffect(() => {
+    log.push(`active:${activeWidgetId}`);
+  }, [activeWidgetId, log]);
+  return null;
+}
+
+test("Alt+N / Alt+P leave a widget that stops every key", async () => {
+  const log: Log = [];
+  setup = await testRender(
+    <FocusProvider tabId="t" order={["a", "b"]}>
+      <ActiveProbe log={log} />
+      <WidgetContainer id="a" defaultTitle="a">
+        <Greedy log={log} />
+      </WidgetContainer>
+      <WidgetContainer id="b" defaultTitle="b">
+        <Greedy log={log} />
+      </WidgetContainer>
+    </FocusProvider>,
+    { width: 40, height: 10 },
+  );
+  await setup.renderOnce();
+
+  setup.mockInput.pressKey("n", { meta: true });
+  await setup.renderOnce();
+  setup.mockInput.pressKey("p", { meta: true });
+  await setup.renderOnce();
+  setup.mockInput.pressKey("z");
+
+  expect(log).toEqual(["active:a", "active:b", "active:a", "greedy:z"]);
 });

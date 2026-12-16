@@ -32,6 +32,7 @@ type Entry = { call: Handler };
 /**
  * The order keys travel in, like DOM events:
  * - `capture`: shell modes that own the keyboard (arrange mode).
+ * - Alt+N / Alt+P move the focus; the widget never gets them.
  * - `widget`: the active widget's handlers (`useWidgetKeyboard`).
  * - `shell`: the shell's shortcuts, only if nothing before them called
  *   `key.stopPropagation()`.
@@ -79,15 +80,17 @@ export function FocusProvider({
     [tabId],
   );
 
-  const cycleFocus = (key: KeyEvent) => {
-    if (suspended || order.length === 0) return;
+  /** Alt+N / Alt+P: true when the key moved the focus. */
+  const cycleFocus = (key: KeyEvent): boolean => {
+    if (suspended || order.length === 0) return false;
     if (!key.meta || key.ctrl || (key.name !== "n" && key.name !== "p")) {
-      return;
+      return false;
     }
     const step = key.name === "n" ? 1 : -1;
     const current = active ? order.indexOf(active) : -1;
     const next = (current + step + order.length) % order.length;
     setActiveWidget(order[next]!);
+    return true;
   };
 
   useKeyboard((key) => {
@@ -99,11 +102,15 @@ export function FocusProvider({
       return false;
     };
     if (run("capture", { typing: false })) return;
+    // Alt+N / Alt+P belong to the shell and come before the widget, so a
+    // widget that stops every key can still be left.
+    if (cycleFocus(key)) {
+      key.stopPropagation();
+      return;
+    }
     if (run("widget", { typing: false })) return;
     const typing =
       !key.defaultPrevented && renderer.currentFocusedRenderable !== null;
-    // Alt+N / Alt+P always work, so a widget that takes every key can be left.
-    cycleFocus(key);
     run("shell", { typing });
   });
 
