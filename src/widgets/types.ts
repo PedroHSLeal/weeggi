@@ -25,10 +25,21 @@ export type WidgetProps<TSettings = RawSettings> = {
 
 /** Props of a widget's settings dialog (the `≡` topbar action). */
 export type WidgetSettingsProps<TSettings = RawSettings> = {
+  /** The widget being edited; "" when `scope` is "global". */
   instanceId: string;
-  /** The widget's current settings. */
+  /**
+   * "instance": one widget's settings (its `≡`). "global": the defaults of
+   * every widget of this type (the shell's "Widget defaults" dialog); hide
+   * what only makes sense for one widget. Older weeggi builds leave it out.
+   */
+  scope?: "instance" | "global";
+  /** The current settings, global defaults filled in. */
   settings: TSettings;
-  /** Saves the settings to layout.json (the widget gets them) and closes. */
+  /**
+   * Saves the settings and closes. Only the fields that differ from the
+   * layer below are stored (layout.json for a widget, settings.json for the
+   * global defaults).
+   */
   save: (next: TSettings) => void;
   /** Closes without saving. */
   close: () => void;

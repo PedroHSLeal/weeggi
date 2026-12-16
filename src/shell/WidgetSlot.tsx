@@ -12,6 +12,7 @@ import { useTokens } from "../ui/theme";
 import { TOKENS } from "../ui/tokens";
 import { getWidget, unavailableReason } from "../widgets/registry";
 import { WidgetInstanceContext } from "../widgets/instance";
+import { instanceOverrides, resolveSettings } from "../widgets/settings";
 import type { RawSettings, WidgetDefinition } from "../widgets/types";
 import type { WidgetInstance } from "./layout/types";
 
@@ -25,8 +26,11 @@ export type Frame = {
 
 type Props = {
   instance: WidgetInstance;
+  /** The global settings of the widget's type (settings.json). */
+  globalSettings?: RawSettings;
   frame: Frame;
   onCollapsedChange: (id: string, collapsed: boolean) => void;
+  /** Gets the settings to store: the fields that differ from the global. */
   onSettingsChange: (id: string, settings: RawSettings) => void;
   shellActions?: WidgetAction[];
   /** Arrange mode: the topbar shows the drag grip. */
@@ -39,6 +43,7 @@ type Props = {
 /** Mounts one widget instance in its container at its place in the grid. */
 export const WidgetSlot = memo(function WidgetSlot({
   instance,
+  globalSettings,
   frame,
   onCollapsedChange,
   onSettingsChange,
@@ -79,6 +84,7 @@ export const WidgetSlot = memo(function WidgetSlot({
           <WidgetBody
             definition={definition}
             instance={instance}
+            globalSettings={globalSettings}
             onSettingsChange={onSettingsChange}
           />
         ) : (
@@ -97,19 +103,36 @@ export function slotId(widgetId: string): string {
 function WidgetBody({
   definition,
   instance,
+  globalSettings,
   onSettingsChange,
 }: {
   definition: WidgetDefinition;
   instance: WidgetInstance;
+  globalSettings?: RawSettings;
   onSettingsChange: (id: string, settings: RawSettings) => void;
 }) {
   const size = useWidgetSize();
   const isFocused = useWidgetFocused();
   const { setTitle, setActions } = useTopbarControls();
 
+  // The widget sees its type's global settings under its own overrides.
+  const settings = useMemo(() => {
+    try {
+      return resolveSettings(instance.type, globalSettings, instance.settings);
+    } catch {
+      // Validated together at start-up; a global edited since then that
+      // clashes with this widget's fields gives way to them.
+      return resolveSettings(instance.type, undefined, instance.settings);
+    }
+  }, [instance.type, globalSettings, instance.settings]);
+
   const updateSettings = useCallback(
-    (next: RawSettings) => onSettingsChange(instance.id, next),
-    [instance.id, onSettingsChange],
+    (next: RawSettings) =>
+      onSettingsChange(
+        instance.id,
+        instanceOverrides(instance.type, globalSettings, next),
+      ),
+    [instance.id, instance.type, globalSettings, onSettingsChange],
   );
 
   const identity = useMemo(
@@ -122,7 +145,7 @@ function WidgetBody({
     <WidgetInstanceContext value={identity}>
       <Component
         instanceId={instance.id}
-        settings={instance.settings}
+        settings={settings}
         updateSettings={updateSettings}
         isFocused={isFocused}
         size={size}

@@ -6,6 +6,7 @@ import { CliError } from "../../models/error";
 import { parseLayoutFile } from "./parse";
 import { isPresetName, PRESETS } from "./presets";
 import type { LayoutFile } from "./types";
+import type { WidgetDefaults } from "../../widgets/settings";
 
 export const LAYOUT_PATH = path.join(APP_FOLDER_PATH, "layout.json");
 
@@ -24,24 +25,27 @@ export type LoadedLayout = {
  * 2. `--layout <path>`: that file, read and saved
  * 3. ~/.config/weeggi/layout.json
  * 4. the "default" preset, saved to ~/.config/weeggi/layout.json
+ *
+ * `defaults` are the global widget settings (settings.json).
  */
 export async function loadLayout(
   flag: string | undefined,
+  defaults: WidgetDefaults = {},
 ): Promise<LoadedLayout> {
   if (flag !== undefined && isPresetName(flag)) {
-    const parsed = parseLayoutFile(structuredClone(PRESETS[flag]));
+    const parsed = parseLayoutFile(structuredClone(PRESETS[flag]), defaults);
     return { ...parsed, savePath: null, changed: false };
   }
 
   const filePath = flag !== undefined ? path.resolve(flag) : LAYOUT_PATH;
 
   if (flag === undefined && !(await fs.exists(LAYOUT_PATH))) {
-    const parsed = parseLayoutFile(structuredClone(PRESETS.default));
+    const parsed = parseLayoutFile(structuredClone(PRESETS.default), defaults);
     return { ...parsed, savePath: LAYOUT_PATH, changed: true };
   }
 
   const parsed = await withFile(filePath, async () =>
-    parseLayoutFile(await readJson(filePath)),
+    parseLayoutFile(await readJson(filePath), defaults),
   );
   return { ...parsed, savePath: filePath };
 }

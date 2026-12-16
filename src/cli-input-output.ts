@@ -1,6 +1,7 @@
 import { parseArgs } from "util";
 import { exportDraft } from "./services/drafts";
 import { loadLayout } from "./shell/layout/layoutService";
+import { loadSettings, SETTINGS_PATH } from "./services/settings-file";
 import {
   setTimerDefaults,
   validatePomodoro,
@@ -47,7 +48,10 @@ export async function args() {
   // -p/-s/-l/-i are the defaults for every timer that does not set its own.
   setTimerDefaults(parsePomodoro(cliArgs));
 
-  const loaded = await loadLayout(cliArgs.layout);
+  // Global widget defaults: the layout's settings are stored relative to them.
+  const settings = await loadSettings();
+
+  const loaded = await loadLayout(cliArgs.layout, settings.widgets);
   notices.push(...loaded.notices);
 
   const firstDrafts = loaded.layout.tabs
@@ -56,7 +60,12 @@ export async function args() {
   const movedDrafts = await migrateLegacyDrafts(firstDrafts?.id);
   if (movedDrafts) notices.push(movedDrafts);
 
-  return { loaded, notices, widgets };
+  return {
+    loaded,
+    notices,
+    widgets,
+    defaults: { widgets: settings.widgets, savePath: SETTINGS_PATH },
+  };
 }
 
 function parseCliArgs() {

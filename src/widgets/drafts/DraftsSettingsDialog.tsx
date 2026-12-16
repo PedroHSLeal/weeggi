@@ -28,10 +28,12 @@ async function folderProblem(folder: string): Promise<string | null> {
 
 /**
  * The drafts widget's settings (`≡`): the folder it shows, which draft is
- * open, and whether the list of drafts is shown next to the editor.
+ * open, and whether the list of drafts is shown next to the editor. As the
+ * global defaults there is no open draft to pick.
  */
 export function DraftsSettingsDialog({
   instanceId,
+  scope,
   settings,
   save,
   close,
@@ -41,9 +43,11 @@ export function DraftsSettingsDialog({
   const [problem, setProblem] = useState<string | null>(null);
   const [file, setFile] = useState(settings.file);
   const [showList, setShowList] = useState(settings.showList !== false);
+  const global = scope === "global";
 
   // The drafts of the folder as typed, so one can be picked right away.
   useEffect(() => {
+    if (global) return;
     let current = true;
     const typed = folder.trim();
     folderProblem(typed).then(async (issue) => {
@@ -61,7 +65,7 @@ export function DraftsSettingsDialog({
     return () => {
       current = false;
     };
-  }, [folder, instanceId]);
+  }, [folder, instanceId, global]);
 
   const submit = async () => {
     const typed = folder.trim();
@@ -72,7 +76,7 @@ export function DraftsSettingsDialog({
     const next: DraftsSettings = {};
     if (typed) next.folder = typed;
     // Keep the open draft only if it is in the (new) folder.
-    if (file && files?.includes(file)) next.file = file;
+    if (!global && file && files?.includes(file)) next.file = file;
     if (!showList) next.showList = false;
     save(next);
   };
@@ -80,11 +84,15 @@ export function DraftsSettingsDialog({
   const form = useFormFocus(1, submit);
 
   return (
-    <Modal title="Drafts settings">
+    <Modal title={global ? "Drafts defaults" : "Drafts settings"}>
       <TextField
         label="Folder"
         value={folder}
-        placeholder={`Its own folder (${draftsFolder(instanceId)})`}
+        placeholder={
+          global
+            ? "Each widget's own folder"
+            : `Its own folder (${draftsFolder(instanceId)})`
+        }
         focused={form.index === 0}
         onFocus={() => form.focus(0)}
         onChange={(value) => {
@@ -95,8 +103,8 @@ export function DraftsSettingsDialog({
         error={problem ?? undefined}
       />
 
-      <text fg={TOKENS.text.muted} content="Open draft" />
-      {files === null ? (
+      {!global && <text fg={TOKENS.text.muted} content="Open draft" />}
+      {global ? null : files === null ? (
         <text fg={TOKENS.text.muted} content="Loading…" />
       ) : files.length === 0 ? (
         <text fg={TOKENS.text.muted} content="No drafts in this folder" />
@@ -112,7 +120,7 @@ export function DraftsSettingsDialog({
           ))}
         </box>
       )}
-      {files && files.length > MAX_SHOWN && (
+      {!global && files && files.length > MAX_SHOWN && (
         <text
           fg={TOKENS.text.muted}
           content={`… ${files.length - MAX_SHOWN} more: open them from the widget's list`}

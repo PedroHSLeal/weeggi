@@ -145,18 +145,27 @@ async function widgetTabNames(): Promise<Map<string, string>> {
 }
 
 /**
- * Drafts widget id → the folder chosen in its settings, read from
- * layout.json without validating it.
+ * Drafts widget id → the folder chosen in its settings (or in the global
+ * drafts defaults of settings.json), read without validating them.
  */
 async function chosenFolders(): Promise<Map<string, string>> {
   const folders = new Map<string, string>();
+  let globalFolder: unknown;
+  try {
+    const settings = JSON.parse(
+      await fs.readFile(path.join(APP_FOLDER_PATH, "settings.json"), "utf-8"),
+    );
+    globalFolder = settings?.widgets?.drafts?.folder;
+  } catch {
+    // No or unreadable settings: no global folder.
+  }
   try {
     const layout = JSON.parse(
       await fs.readFile(path.join(APP_FOLDER_PATH, "layout.json"), "utf-8"),
     );
     for (const tab of layout.tabs ?? []) {
       for (const widget of tab.widgets ?? []) {
-        const folder = widget?.settings?.folder;
+        const folder = widget?.settings?.folder ?? globalFolder;
         if (widget.type === "drafts" && typeof widget.id === "string" && typeof folder === "string" && folder) {
           folders.set(widget.id, folder);
         }

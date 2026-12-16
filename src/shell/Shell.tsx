@@ -16,6 +16,8 @@ import { ModalHostProvider, useShellModal } from "../ui/modalHost";
 import { TOKENS } from "../ui/tokens";
 import { getWidget } from "../widgets/registry";
 import type { RawSettings } from "../widgets/types";
+import { instanceOverrides, resolveSettings } from "../widgets/settings";
+import { useWidgetDefaults } from "./widgetDefaults";
 import { columnsFor, type Columns } from "./grid/breakpoints";
 import { gridHeight, readingOrder, type Placement } from "./grid/engine";
 import { resolveLayout } from "./layout/resolve";
@@ -251,12 +253,15 @@ function ArrangeKeys({ suspended }: { suspended: boolean }) {
 
 /**
  * Alt+1..9 / Alt+[ / Alt+] (also Ctrl+PgUp / Ctrl+PgDn), Ctrl+T, Ctrl+N,
- * Ctrl+L (arrange mode).
+ * Ctrl+L (arrange mode), Ctrl+G (widget defaults).
  */
 function tabKey(
   key: KeyEvent,
-): "prev" | "next" | "new" | "widget" | "arrange" | number | null {
+): "prev" | "next" | "new" | "widget" | "arrange" | "defaults" | number | null {
   if (key.ctrl && !key.meta && key.name === "t") return "new";
+  if (key.ctrl && !key.meta && !key.shift && key.name === "g") {
+    return "defaults";
+  }
   if (key.ctrl && !key.meta && !key.shift && key.name === "l") return "arrange";
   if (key.ctrl && !key.meta && !key.shift && key.name === "n") return "widget";
   if (key.ctrl && key.name === "pageup") return "prev";
@@ -325,11 +330,15 @@ function ShellTabBar({
     if (suspended) return;
     const action = tabKey(key);
     if (action === null) return;
-    // Ctrl+T / Ctrl+N / Ctrl+L belong to an editor or terminal that has the
-    // keyboard; the Alt keys and Ctrl+PgUp/PgDn always switch tabs.
+    // Ctrl+T / Ctrl+N / Ctrl+L / Ctrl+G belong to an editor or terminal
+    // that has the keyboard; the Alt keys and Ctrl+PgUp/PgDn always switch
+    // tabs.
     if (
       typing &&
-      (action === "new" || action === "widget" || action === "arrange")
+      (action === "new" ||
+        action === "widget" ||
+        action === "arrange" ||
+        action === "defaults")
     ) {
       return;
     }
@@ -340,6 +349,7 @@ function ShellTabBar({
     if (action === "new") add();
     else if (action === "arrange") setArranging(!arranging);
     else if (action === "widget") commands.openPicker();
+    else if (action === "defaults") commands.openDefaults();
     else if (action === "prev") {
       select(layout.tabs[(index - 1 + count) % count]!.id);
     } else if (action === "next") select(layout.tabs[(index + 1) % count]!.id);
@@ -354,6 +364,7 @@ function ShellTabBar({
       onRename={rename}
       onAdd={add}
       onAddWidget={commands.openPicker}
+      onWidgetDefaults={commands.openDefaults}
       arranging={arranging}
       onToggleArrange={() => setArranging(!arranging)}
       onClose={layout.tabs.length > 1 ? commands.closeTab : undefined}
@@ -375,6 +386,7 @@ function TabView({
   geometry: GridGeometry;
 }) {
   const { dispatch } = useLayout();
+  const { defaults } = useWidgetDefaults();
   const modal = useShellModal();
   const { drag } = useDrag();
   const commands = useShellCommands();
@@ -427,6 +439,7 @@ function TabView({
       }
 
       const Settings = getWidget(w.type)?.Settings;
+      const global = defaults[w.type];
       actions.set(
         w.id,
         Settings
@@ -439,9 +452,13 @@ function TabView({
                   modal.show(
                     <Settings
                       instanceId={w.id}
-                      settings={w.settings}
+                      scope="instance"
+                      settings={resolveSettings(w.type, global, w.settings)}
                       save={(next: RawSettings) => {
-                        onSettingsChange(w.id, next);
+                        onSettingsChange(
+                          w.id,
+                          instanceOverrides(w.type, global, next),
+                        );
                         modal.close();
                       }}
                       close={modal.close}
@@ -453,7 +470,7 @@ function TabView({
       );
     }
     return actions;
-  }, [tab.widgets, arranging, modal, commands, onSettingsChange]);
+  }, [tab.widgets, defaults, arranging, modal, commands, onSettingsChange]);
 
   // While a widget of this tab is dragged, draw the preview (live reflow).
   const dragging = drag?.tabId === tab.id ? drag : null;
@@ -492,6 +509,7 @@ function TabView({
           <WidgetSlot
             key={widgetId}
             instance={byId.get(widgetId)!}
+            globalSettings={defaults[byId.get(widgetId)!.type]}
             frame={frameOf(placement, geometry.columns, geometry.width)}
             onCollapsedChange={onCollapsedChange}
             onSettingsChange={onSettingsChange}

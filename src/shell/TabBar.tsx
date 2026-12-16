@@ -13,6 +13,8 @@ type Props = {
   onAdd: () => void;
   /** The `+ Widget` button. */
   onAddWidget?: () => void;
+  /** The `Defaults` button (global widget settings). */
+  onWidgetDefaults?: () => void;
   /** Arrange mode is on: the button reads `Done`. */
   arranging?: boolean;
   /** The `Arrange` / `Done` button. */
@@ -43,6 +45,7 @@ export function TabBar({
   onRename,
   onAdd,
   onAddWidget,
+  onWidgetDefaults,
   arranging = false,
   onToggleArrange,
   onClose,
@@ -132,6 +135,11 @@ export function TabBar({
       {onAddWidget && (
         <box marginLeft={1}>
           <TabButton label=" + Widget " onPress={onAddWidget} />
+        </box>
+      )}
+      {onWidgetDefaults && (
+        <box marginLeft={1}>
+          <TabButton label=" Defaults " onPress={onWidgetDefaults} />
         </box>
       )}
       {onToggleArrange && (

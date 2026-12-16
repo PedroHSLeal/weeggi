@@ -3,12 +3,15 @@ import { useFocus } from "../context/focusContext";
 import { moveToTrash } from "../services/trash";
 import { useShellModal } from "../ui/modalHost";
 import { getWidget } from "../widgets/registry";
-import type { WidgetDefinition } from "../widgets/types";
+import type { RawSettings, WidgetDefinition } from "../widgets/types";
+import { resolveSettings, type WidgetDefaults } from "../widgets/settings";
 import { findWidget } from "./arrange";
 import { AddWidgetDialog } from "./dialogs/AddWidgetDialog";
 import { ConfirmDialog } from "./dialogs/ConfirmDialog";
+import { WidgetDefaultsDialog } from "./dialogs/WidgetDefaultsDialog";
 import { newWidgetId, useLayout } from "./layout/store";
 import type { LayoutFile, Tab, WidgetInstance } from "./layout/types";
+import { useWidgetDefaults } from "./widgetDefaults";
 
 /**
  * A removed widget is unmounted first; its data moves to the trash a moment
@@ -16,9 +19,9 @@ import type { LayoutFile, Tab, WidgetInstance } from "./layout/types";
  */
 const TRASH_DELAY_MS = 300;
 
-function widgetLabel(widget: WidgetInstance): string {
+function widgetLabel(widget: WidgetInstance, defaults: WidgetDefaults): string {
   const title = getWidget(widget.type)?.title ?? widget.type;
-  const name = widget.settings.title;
+  const name = widget.settings.title ?? defaults[widget.type]?.title;
   return typeof name === "string" && name !== title
     ? `${title} "${name}"`
     : title;
@@ -39,14 +42,17 @@ function trashLater(widgets: WidgetInstance[], tab: Tab) {
   }, TRASH_DELAY_MS);
 }
 
-/** Add / remove widgets and close tabs (plan 01, phase 7). */
+/** Add / remove widgets, close tabs, edit the widget defaults. */
 export function useShellCommands() {
   const { layout, dispatch } = useLayout();
   const modal = useShellModal();
   const { setActiveWidget } = useFocus();
+  const { defaults, setDefaults } = useWidgetDefaults();
 
   const latest = useRef<LayoutFile>(layout);
   latest.current = layout;
+  const latestDefaults = useRef<WidgetDefaults>(defaults);
+  latestDefaults.current = defaults;
 
   return useMemo(() => {
     const addWidget = (tabId: string, definition: WidgetDefinition) => {
@@ -57,7 +63,8 @@ export function useShellCommands() {
         widget: {
           id,
           type: definition.type,
-          settings: structuredClone(definition.defaultSettings ?? {}),
+          // No fields of its own: it follows the defaults (widgets/settings.ts).
+          settings: {},
         },
       });
       setActiveWidget(id);
@@ -89,7 +96,7 @@ export function useShellCommands() {
         <ConfirmDialog
           title="Remove widget"
           lines={[
-            `Remove ${widgetLabel(widget)} from ${tab.name}?`,
+            `Remove ${widgetLabel(widget, latestDefaults.current)} from ${tab.name}?`,
             `Its data moves to ~/.config/weeggi/trash/${widget.id}/.`,
           ]}
           confirmLabel="Remove"
@@ -107,7 +114,9 @@ export function useShellCommands() {
       const current = latest.current;
       const tab = current.tabs.find((t) => t.id === tabId);
       if (!tab || current.tabs.length <= 1) return;
-      const names = tab.widgets.map(widgetLabel);
+      const names = tab.widgets.map((w) =>
+        widgetLabel(w, latestDefaults.current),
+      );
       modal.show(
         <ConfirmDialog
           title="Close tab"
@@ -128,6 +137,31 @@ export function useShellCommands() {
       );
     };
 
-    return { addWidget, openPicker, removeWidget, closeTab };
-  }, [dispatch, modal, setActiveWidget]);
+    // The list of types; Edit opens the type's own settings dialog in global
+    // scope, and saving or cancelling it comes back to the list.
+    const openDefaults = () => {
+      const editDefaults = (definition: WidgetDefinition) => {
+        const Settings = definition.Settings;
+        if (!Settings) return;
+        const type = definition.type;
+        modal.show(
+          <Settings
+            instanceId=""
+            scope="global"
+            settings={resolveSettings(type, latestDefaults.current[type], {})}
+            save={(next: RawSettings) => {
+              setDefaults(type, next);
+              openDefaults();
+            }}
+            close={openDefaults}
+          />,
+        );
+      };
+      modal.show(
+        <WidgetDefaultsDialog onEdit={editDefaults} onClose={modal.close} />,
+      );
+    };
+
+    return { addWidget, openPicker, removeWidget, closeTab, openDefaults };
+  }, [dispatch, modal, setActiveWidget, setDefaults]);
 }

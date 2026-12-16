@@ -129,6 +129,24 @@ Without the mouse, use the keyboard (see [Keyboard](#keyboard)) or the `◫` men
 - **Timer:** title, the focus / short break / long break minutes, and after how many focus sessions the long break comes. An empty field uses the command-line default. A stopped timer shows new durations at once; a running one uses them from its next stage.
 - **Drafts:** the folder it shows (any folder, e.g. `~/notes`; empty = its own folder), which draft is open, and whether the list of drafts is shown next to the editor. In a chosen folder the widget lists its files with an extension (not hidden files or sub-folders), and New / Delete create and delete real files there. Removing the widget never touches a chosen folder; only its own folder goes to the trash.
 
+### Widget defaults
+
+`Defaults` in the tab bar (or `Ctrl+G`) sets the settings of every widget of a type at once, e.g. a 50-minute focus for all timers. Pick a type and press `Enter` (or `Edit`) to open its settings dialog; `Reset` goes back to the widget's built-in defaults. Only types with a settings dialog are listed.
+
+A widget uses the defaults for every setting its own `≡` doesn't change. A field set to the same value as the default follows the default from then on. New widgets start with no settings of their own. The defaults are saved to `~/.config/weeggi/settings.json` and apply to every layout, presets included:
+
+```json
+{
+  "version": 1,
+  "widgets": {
+    "timer": { "pomodoro": 50, "title": "Focus" },
+    "drafts": { "showList": false }
+  }
+}
+```
+
+Each type takes the same fields as its `settings` in `layout.json` (below). A timer's durations still fall back to the command-line options when neither the timer nor the defaults set them.
+
 ### layout.json
 
 weeggi saves the layout to `~/.config/weeggi/layout.json` after every change. You can still edit it by hand while weeggi is closed; mistakes are reported with the path of the wrong field, e.g. `$.tabs[0].widgets[1].settings.pomodoro must be a positive integer, got -1`.
@@ -162,7 +180,7 @@ weeggi saves the layout to `~/.config/weeggi/layout.json` after every change. Yo
 |---|---|
 | `widgets[].id` | Unique id (letters, digits, `_`, `-`, inner dots). Generated and written back when missing. A drafts widget stores its files in a folder named after it, so don't change it |
 | `widgets[].type` | `timer`, `drafts`, or a [third-party widget](#third-party-widgets). A widget whose type is not installed is kept and shown as "Widget not available" |
-| `widgets[].settings` | Widget options (below) |
+| `widgets[].settings` | Widget options (below); only the ones that differ from the [widget defaults](#widget-defaults) |
 | `widgets[].collapsed` | `true` when collapsed to its topbar |
 | `layouts` | Arrangement per column count (`"12"`, `"8"`, `"6"`, `"4"`, `"1"`): `x`, `w` in columns, `y`, `h` in rows. Widgets missing from a layout are placed in the first free spot |
 
@@ -257,8 +275,8 @@ A factory is also accepted: `export default (sdk) => ({ apiVersion: 1, ... })`, 
 | `parseSettings(raw, path)` | Optional: validate settings from `layout.json`, throw an error naming `path` |
 | `minW`, `minH`, `defaultW`, `defaultH` | Sizes (see above). Optional |
 | `allowMultiple` | `false` to allow only one in the layout |
-| `Component` | Gets `instanceId`, `settings`, `updateSettings(next)` (saved to `layout.json`), `isFocused`, `size`, `setTitle`, `setActions` |
-| `Settings` | Optional: the settings dialog opened by `≡` (without it there is no `≡`). Gets `instanceId`, `settings`, `save(next)` (saves and closes) and `close()`; render a `<Modal>` |
+| `Component` | Gets `instanceId`, `settings` (the widget defaults filled in), `updateSettings(next)` (saved to `layout.json`), `isFocused`, `size`, `setTitle`, `setActions` |
+| `Settings` | Optional: the settings dialog opened by `≡` (without it there is no `≡`). Gets `instanceId`, `scope`, `settings`, `save(next)` (saves and closes) and `close()`; render a `<Modal>`. The same dialog edits the [widget defaults](#widget-defaults): then `scope` is `"global"` and `instanceId` is `""`, so hide what only makes sense for one widget |
 
 The SDK (`import { ... } from "weeggi"`):
 
@@ -294,7 +312,7 @@ On terminals that can show images (Kitty graphics or Sixel: Kitty, Ghostty, WezT
 
 Widgets react to the keyboard only while they are **active**: a lighter topbar with a `●` before the title. Click a widget to activate it. Each tab remembers its active widget. While a dialog is open, only the dialog gets the keyboard (`Esc` closes it).
 
-The active widget gets each key first, and weeggi's shortcuts only see the keys it lets through. While an editor or terminal inside the widget has the keyboard, it keeps `Ctrl+T`, `Ctrl+N`, `Ctrl+L` and `PgUp`/`PgDn`; the `Alt` shortcuts and `Ctrl+PgUp`/`Ctrl+PgDn` always work, so `Alt+N`/`Alt+P` can leave any widget. In arrange mode, its keys (`Ctrl+arrows`, `Esc`) go to the layout before the widget.
+The active widget gets each key first, and weeggi's shortcuts only see the keys it lets through. While an editor or terminal inside the widget has the keyboard, it keeps `Ctrl+T`, `Ctrl+N`, `Ctrl+L`, `Ctrl+G` and `PgUp`/`PgDn`; the `Alt` shortcuts and `Ctrl+PgUp`/`Ctrl+PgDn` always work, so `Alt+N`/`Alt+P` can leave any widget. In arrange mode, its keys (`Ctrl+arrows`, `Esc`) go to the layout before the widget.
 
 | Key | Action |
 |---|---|
@@ -302,6 +320,7 @@ The active widget gets each key first, and weeggi's shortcuts only see the keys 
 | `Alt+[` / `Alt+]` (or `Ctrl+PgUp` / `Ctrl+PgDn`) | Previous / next tab |
 | `Ctrl+T` | New tab |
 | `Ctrl+N` | Add a widget to the tab |
+| `Ctrl+G` | Widget defaults (settings of every widget of a type) |
 | `Alt+N` / `Alt+P` | Activate the next / previous widget of the tab (reading order) |
 | `Ctrl+L` | Arrange mode on / off (`Esc` also leaves it) |
 | `Ctrl+←/→/↑/↓` | In arrange mode: move the active widget (left/right one column; up/down past the neighbouring widget) |

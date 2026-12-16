@@ -14,7 +14,10 @@ const NUMBER_FIELDS: { key: keyof PomodoroConfig; label: string }[] = [
   { key: "pomodoro", label: "Focus (minutes)" },
   { key: "shortBreak", label: "Short break (minutes)" },
   { key: "longBreak", label: "Long break (minutes)" },
-  { key: "longBreakInterval", label: "Long break after every N focus sessions" },
+  {
+    key: "longBreakInterval",
+    label: "Long break after every N focus sessions",
+  },
 ];
 
 const MAX_TITLE = 30;
@@ -24,6 +27,7 @@ const MAX_TITLE = 30;
  * default (`-p/-s/-l/-i`), shown as the placeholder.
  */
 export function TimerSettingsDialog({
+  scope,
   settings,
   save,
   close,
@@ -62,7 +66,7 @@ export function TimerSettingsDialog({
   const form = useFormFocus(NUMBER_FIELDS.length + 1, submit);
 
   return (
-    <Modal title="Timer settings">
+    <Modal title={scope === "global" ? "Timer defaults" : "Timer settings"}>
       <TextField
         label="Title"
         value={title}

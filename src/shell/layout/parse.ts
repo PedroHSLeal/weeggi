@@ -1,6 +1,10 @@
 import { CliError } from "../../models/error";
 import { getWidget } from "../../widgets/registry";
-import type { RawSettings } from "../../widgets/types";
+import {
+  instanceOverrides,
+  resolveSettings,
+  type WidgetDefaults,
+} from "../../widgets/settings";
 import { isColumns, type Columns } from "../grid/breakpoints";
 import type { Placement } from "../grid/engine";
 import { ID_PATTERN, randomId } from "./ids";
@@ -32,8 +36,14 @@ export type ParsedLayout = {
  *
  * Widgets of an unknown type are kept as they are (shown as "not available")
  * so a missing third-party widget never loses its data.
+ *
+ * A widget's settings are validated over the global `defaults` of its type
+ * and only the fields that differ from them are kept (widgets/settings.ts).
  */
-export function parseLayoutFile(raw: unknown): ParsedLayout {
+export function parseLayoutFile(
+  raw: unknown,
+  defaults: WidgetDefaults = {},
+): ParsedLayout {
   const notices: string[] = [];
   let changed = false;
 
@@ -60,7 +70,12 @@ export function parseLayoutFile(raw: unknown): ParsedLayout {
     throw new CliError("$.tabs must be a non-empty array");
   }
 
-  const ctx: IdContext = { taken: new Set(), used: new Set(), generated: 0 };
+  const ctx: IdContext = {
+    taken: new Set(),
+    used: new Set(),
+    generated: 0,
+    defaults,
+  };
   // Collect the ids written in the file first, so generated ones never clash.
   collectIds(raw.tabs, ctx.taken);
 
@@ -103,6 +118,8 @@ type IdContext = {
   /** Ids parsed so far, to report duplicates. */
   used: Set<string>;
   generated: number;
+  /** Global settings per widget type. */
+  defaults: WidgetDefaults;
 };
 
 function parseTab(
@@ -177,7 +194,14 @@ function parseWidget(
     throw new CliError(`${path}.collapsed must be true or false`);
   }
 
-  const settings = parseSettings(raw.type, rawSettings, `${path}.settings`);
+  const global = ctx.defaults[raw.type];
+  // An unknown type keeps its settings untouched (resolveSettings merges).
+  const resolved = !getWidget(raw.type)
+    ? null
+    : resolveSettings(raw.type, global, rawSettings, `${path}.settings`);
+  const settings = resolved
+    ? instanceOverrides(raw.type, global, resolved)
+    : rawSettings;
 
   return {
     id,
@@ -185,26 +209,6 @@ function parseWidget(
     settings,
     ...(raw.collapsed ? { collapsed: true } : {}),
   };
-}
-
-/**
- * Validates the settings of a known widget type. Unknown types keep their
- * settings untouched.
- */
-export function parseSettings(
-  type: string,
-  raw: RawSettings,
-  path: string,
-): RawSettings {
-  const definition = getWidget(type);
-  if (!definition?.parseSettings) return raw;
-
-  try {
-    return definition.parseSettings(raw, path) as RawSettings;
-  } catch (error) {
-    if (error instanceof CliError) throw error;
-    throw new CliError(`${path}: ${(error as Error).message}`);
-  }
 }
 
 function parseLayouts(
