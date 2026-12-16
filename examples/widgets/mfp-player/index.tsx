@@ -13,8 +13,6 @@
  */
 import * as React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import os from "node:os";
-import path from "node:path";
 import { TextAttributes } from "@opentui/core";
 import {
   Button,
@@ -41,7 +39,7 @@ export const hostReact = React;
 // ------------------------------------------------------------ settings ----
 
 type Settings = {
-  /** The mfp-eternal folder (only read). */
+  /** The mfp-eternal folder (only read); "" until it is set in ≡. */
   folder: string;
   /** recommended, glacial, dark, chaotic, extreme or brittle. */
   preset: string;
@@ -61,7 +59,7 @@ type Settings = {
 const PRESETS = ["recommended", "glacial", "dark", "chaotic", "extreme", "brittle"];
 
 const DEFAULTS: Settings = {
-  folder: path.join(os.homedir(), "fun", "shenanigans", "mfp-eternal"),
+  folder: "",
   preset: "recommended",
   volume: 80,
   ffmpeg: "ffmpeg",
@@ -177,6 +175,12 @@ function MfpPlayer({ instanceId, settings, updateSettings }: WidgetProps<Setting
   }, [storage.folder]);
 
   useEffect(() => {
+    // Without a folder there is nothing to load (an empty path would read
+    // from wherever weeggi was started).
+    if (!settings.folder) {
+      player.pause();
+      return;
+    }
     player.configure({
       dir: settings.folder,
       preset: settings.preset,
@@ -259,6 +263,15 @@ function MfpPlayer({ instanceId, settings, updateSettings }: WidgetProps<Setting
   useWidgetTopbar(s.mode === "eternal" ? `mfp.eternal · ${settings.preset}` : "mfp · episodes", actions);
 
   // ---- error / loading states
+
+  if (!settings.folder) {
+    return (
+      <box flexDirection="column" flexGrow={1}>
+        <text fg={TOKENS.text.muted} content={fit("No mfp-eternal folder yet.", width)} wrapMode="none" />
+        <text fg={TOKENS.text.muted} content={fit("Set it in ≡ Settings.", width)} wrapMode="none" />
+      </box>
+    );
+  }
 
   if (!s.ready) {
     return (
@@ -507,7 +520,7 @@ function SettingsDialog({ settings, save, close }: WidgetSettingsProps<Settings>
     if (next.preset || next.volume || next.download) return;
     save({
       ...settings,
-      folder: folder.trim() || DEFAULTS.folder,
+      folder: folder.trim(),
       preset: p,
       volume: v,
       ffmpeg: ffmpeg.trim() || DEFAULTS.ffmpeg,
@@ -519,7 +532,7 @@ function SettingsDialog({ settings, save, close }: WidgetSettingsProps<Settings>
 
   return (
     <Modal title="mfp player settings">
-      <TextField label="mfp-eternal folder (read only)" value={folder} placeholder={DEFAULTS.folder} focused={form.index === 0} onFocus={() => form.focus(0)} onChange={setFolder} onSubmit={form.next} />
+      <TextField label="mfp-eternal folder (read only)" value={folder} placeholder="Full path to the mfp-eternal folder" focused={form.index === 0} onFocus={() => form.focus(0)} onChange={setFolder} onSubmit={form.next} />
       <TextField label="Eternal preset" value={preset} placeholder="recommended" maxLength={20} focused={form.index === 1} onFocus={() => form.focus(1)} onChange={setPreset} onSubmit={form.next} error={errors.preset} />
       <TextField label="Volume (0–100)" value={volume} maxLength={3} focused={form.index === 2} onFocus={() => form.focus(2)} onChange={setVolume} onSubmit={form.next} error={errors.volume} />
       <TextField label="ffmpeg command" value={ffmpeg} placeholder="ffmpeg" focused={form.index === 3} onFocus={() => form.focus(3)} onChange={setFfmpeg} onSubmit={form.next} />
