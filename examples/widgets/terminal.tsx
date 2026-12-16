@@ -76,13 +76,13 @@ declare module "@opentui/react" {
 
 /**
  * Sets the terminal's default text and background colours (OSC 10 / 11) to
- * weeggi's, so blank cells show the widget's inset surface. Programs that
+ * weeggi's, so blank cells blend into the widget's body. Programs that
  * pick their own colours keep them.
  */
 function defaultColours(): string {
   const hex = (c: { toInts(): [number, number, number, number] }) =>
     "#" + c.toInts().slice(0, 3).map((n) => n.toString(16).padStart(2, "0")).join("");
-  return `\x1b]10;${hex(TOKENS.primary)}\x07\x1b]11;${hex(TOKENS.container.surface)}\x07`;
+  return `\x1b]10;${hex(TOKENS.primary)}\x07\x1b]11;${hex(TOKENS.container.body)}\x07`;
 }
 
 /** A full reset (RIS, or OSC 110/111) drops the default colours set above. */
@@ -404,7 +404,7 @@ function Terminal({ settings, isFocused }: WidgetProps<TerminalSettings>) {
 
   return (
     <box flexDirection="column" flexGrow={1} gap={SPACING.gap}>
-      <box width={termWidth} height={termHeight} flexShrink={0} backgroundColor={TOKENS.container.surface}>
+      <box width={termWidth} height={termHeight} flexShrink={0} backgroundColor={TOKENS.container.body}>
         {ready && (
           <embedded-terminal
             key={sessionKey}
