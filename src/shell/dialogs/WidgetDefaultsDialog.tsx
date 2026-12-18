@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Button } from "../../ui/Button";
 import { Modal } from "../../ui/Modal";
+import { PickList } from "../../ui/PickList";
 import { SPACING, TOKENS } from "../../ui/tokens";
 import { listWidgets } from "../../widgets/registry";
 import type { WidgetDefinition } from "../../widgets/types";
@@ -20,7 +21,7 @@ export function WidgetDefaultsDialog({
 }) {
   // Live: Reset updates the list while the dialog stays open.
   const { defaults, resetDefaults } = useWidgetDefaults();
-  // Computed once: a new options array would reset the select's highlight.
+  // Computed once: the types do not change while the dialog is open.
   const [choices] = useState(() => listWidgets().filter((d) => d.Settings));
   const options = useMemo(
     () =>
@@ -29,7 +30,6 @@ export function WidgetDefaultsDialog({
         description: defaults[d.type]
           ? `Customized: ${Object.keys(defaults[d.type]!).join(", ")}`
           : (d.description ?? d.type),
-        value: d.type,
       })),
     [choices, defaults],
   );
@@ -45,21 +45,11 @@ export function WidgetDefaultsDialog({
       {choices.length === 0 ? (
         <text fg={TOKENS.text.muted} content="No widget has settings." />
       ) : (
-        <select
-          height={Math.min(choices.length * 2, 12)}
-          focused
+        <PickList
           options={options}
-          selectedIndex={index}
-          onChange={(i) => setIndex(i)}
-          onSelect={(i) => choices[i] && onEdit(choices[i])}
-          backgroundColor={TOKENS.container.surface}
-          focusedBackgroundColor={TOKENS.container.surface}
-          textColor={TOKENS.primary}
-          focusedTextColor={TOKENS.primary}
-          selectedBackgroundColor={TOKENS.primary}
-          selectedTextColor={TOKENS.onPrimary}
-          descriptionColor={TOKENS.text.muted}
-          selectedDescriptionColor={TOKENS.onPrimary}
+          index={index}
+          onChange={setIndex}
+          onPick={(i) => choices[i] && onEdit(choices[i])}
         />
       )}
       <box flexDirection="row" gap={SPACING.gap} justifyContent="flex-end">

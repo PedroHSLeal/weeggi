@@ -1,13 +1,15 @@
 import { useState } from "react";
 import { Button } from "../../ui/Button";
 import { Modal } from "../../ui/Modal";
+import { PickList } from "../../ui/PickList";
 import { SPACING, TOKENS } from "../../ui/tokens";
 import { listWidgets } from "../../widgets/registry";
 import type { WidgetDefinition } from "../../widgets/types";
 import type { LayoutFile } from "../layout/types";
 
 /**
- * Widget picker (`Ctrl+N`): ↑/↓ and Enter, or click Add. A type that allows
+ * Widget picker (`Ctrl+N`): ↑/↓ and Enter, or click a widget and Add
+ * (clicking the highlighted one adds it too). A type that allows
  * only one instance is left out once it is in the layout.
  */
 export function AddWidgetDialog({
@@ -21,7 +23,7 @@ export function AddWidgetDialog({
   onAdd: (definition: WidgetDefinition) => void;
   onCancel: () => void;
 }) {
-  // Computed once: a new options array would reset the select's highlight.
+  // Computed once: the list does not change while the dialog is open.
   const [{ choices, options }] = useState(() => {
     const used = new Set(
       layout.tabs.flatMap((t) => t.widgets.map((w) => w.type)),
@@ -32,7 +34,6 @@ export function AddWidgetDialog({
     const options = choices.map((d) => ({
       name: d.title,
       description: d.description ?? d.type,
-      value: d.type,
     }));
     return { choices, options };
   });
@@ -43,20 +44,11 @@ export function AddWidgetDialog({
       {choices.length === 0 ? (
         <text fg={TOKENS.text.muted} content="No widget can be added." />
       ) : (
-        <select
-          height={Math.min(choices.length * 2, 12)}
-          focused
+        <PickList
           options={options}
-          onChange={(i) => setIndex(i)}
-          onSelect={(i) => choices[i] && onAdd(choices[i])}
-          backgroundColor={TOKENS.container.surface}
-          focusedBackgroundColor={TOKENS.container.surface}
-          textColor={TOKENS.primary}
-          focusedTextColor={TOKENS.primary}
-          selectedBackgroundColor={TOKENS.primary}
-          selectedTextColor={TOKENS.onPrimary}
-          descriptionColor={TOKENS.text.muted}
-          selectedDescriptionColor={TOKENS.onPrimary}
+          index={index}
+          onChange={setIndex}
+          onPick={(i) => choices[i] && onAdd(choices[i])}
         />
       )}
       <box flexDirection="row" gap={SPACING.gap} justifyContent="flex-end">
