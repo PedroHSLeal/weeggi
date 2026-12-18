@@ -103,6 +103,8 @@ The number of columns depends on the terminal width:
 
 Each column count keeps **its own arrangement**. Until you change the arrangement at a column count, it is derived from the nearest wider one. A widget is never made narrower than it needs (a drafts widget needs 40 characters); when the grid is taller than the terminal it scrolls (`PgUp` / `PgDn`, mouse wheel).
 
+Click a widget to make it the active one (lighter topbar, `●`): its keys work, and the mouse wheel over it scrolls only inside it, never the grid. Click the grid outside every widget to leave none active: the wheel then scrolls the grid, wherever the pointer is. Over a widget that is not active, the wheel always scrolls the grid.
+
 ### Adding and removing widgets
 
 - **Add:** `+ Widget` in the tab bar or `Ctrl+N` opens the widget list (`↑`/`↓`, `Enter`). The new widget goes into the first free spot of the tab at every column count.
@@ -330,7 +332,7 @@ The active widget gets each key first, and weeggi's shortcuts only see the keys 
 | `Ctrl+Shift+←/→` | In arrange mode: make the active widget narrower / wider |
 | `Ctrl+Shift+↑/↓` | In arrange mode: make the active widget shorter / taller |
 | `Space` | Pause or resume the active timer |
-| `PgUp` / `PgDn` | Scroll the grid |
+| `PgUp` / `PgDn` | Scroll the grid (as does the mouse wheel, except over the active widget) |
 | `Alt+I` | Toggle the debug console |
 
 ## Exporting Drafts

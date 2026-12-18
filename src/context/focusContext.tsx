@@ -12,9 +12,13 @@ import type { KeyEvent } from "@opentui/core";
 import { useKeyboard, useRenderer } from "@opentui/react";
 
 type FocusContext = {
-  /** The focused widget; undefined while a shell dialog is open. */
+  /**
+   * The focused widget; undefined while a shell dialog is open, or after a
+   * click outside every widget.
+   */
   activeWidgetId: string | undefined;
-  setActiveWidget: (id: string) => void;
+  /** `null`: no widget is focused (a click on the grid outside them). */
+  setActiveWidget: (id: string | null) => void;
 };
 
 const FocusContext = createContext<FocusContext | null>(null);
@@ -62,7 +66,8 @@ export function FocusProvider({
   children: ReactNode;
 }) {
   const renderer = useRenderer();
-  const [byTab, setByTab] = useState<Record<string, string>>({});
+  // Per tab: the chosen widget, or null for none. Missing: the first one.
+  const [byTab, setByTab] = useState<Record<string, string | null>>({});
   const [router] = useState<Router>(() => ({
     capture: new Set(),
     widget: new Set(),
@@ -71,12 +76,17 @@ export function FocusProvider({
 
   const remembered = byTab[tabId];
   const active =
-    remembered !== undefined && order.includes(remembered)
-      ? remembered
-      : order[0];
+    remembered === null
+      ? undefined
+      : remembered !== undefined && order.includes(remembered)
+        ? remembered
+        : order[0];
 
   const setActiveWidget = useCallback(
-    (id: string) => setByTab((prev) => ({ ...prev, [tabId]: id })),
+    (id: string | null) =>
+      setByTab((prev) =>
+        prev[tabId] === id ? prev : { ...prev, [tabId]: id },
+      ),
     [tabId],
   );
 
@@ -88,7 +98,13 @@ export function FocusProvider({
     }
     const step = key.name === "n" ? 1 : -1;
     const current = active ? order.indexOf(active) : -1;
-    const next = (current + step + order.length) % order.length;
+    // From no focus, Alt+N goes to the first widget and Alt+P to the last.
+    const next =
+      current < 0
+        ? step > 0
+          ? 0
+          : order.length - 1
+        : (current + step + order.length) % order.length;
     setActiveWidget(order[next]!);
     return true;
   };

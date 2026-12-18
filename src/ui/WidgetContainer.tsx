@@ -183,6 +183,10 @@ export function WidgetContainer({
         setWidth(this.width);
       }}
       onMouseDown={() => setActiveWidget(id)}
+      // The focused widget keeps its wheel: it never scrolls the tab too.
+      onMouseScroll={(event) => {
+        if (focused) event.stopPropagation();
+      }}
     >
       <box
         height={1}

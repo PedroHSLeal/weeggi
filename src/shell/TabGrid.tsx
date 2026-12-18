@@ -5,13 +5,20 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import type { BoxRenderable, ScrollBoxRenderable } from "@opentui/core";
+import type {
+  BoxRenderable,
+  MouseEvent,
+  Renderable,
+  ScrollBoxRenderable,
+} from "@opentui/core";
+import { useRenderer } from "@opentui/react";
 import { useFocus, useShellKeyboard } from "../context/focusContext";
 import { SPACING, TOKENS } from "../ui/tokens";
 import { columnWidth, type Columns } from "./grid/breakpoints";
 import { arrange, gridHeight, type Placement } from "./grid/engine";
 import type { Tab } from "./layout/types";
-import { slotId, type Frame } from "./WidgetSlot";
+import { slotId, widgetIdOfSlot, type Frame } from "./WidgetSlot";
+import { closest, routeWheel } from "./wheelRouting";
 
 /** Rows a collapsed widget takes: its topbar plus the gap below it. */
 const COLLAPSED_ROWS = 1 + SPACING.gap;
@@ -79,7 +86,11 @@ export function TabGrid({
   contentRef,
 }: Props) {
   const scroll = useRef<ScrollBoxRenderable | null>(null);
-  const { activeWidgetId } = useFocus();
+  const { activeWidgetId, setActiveWidget } = useFocus();
+  const renderer = useRenderer();
+  // Read by the wheel router without reinstalling it on every focus change.
+  const active = useRef(activeWidgetId);
+  active.current = activeWidgetId;
   const height = gridHeight(placements);
 
   const byId = useMemo(
@@ -94,6 +105,27 @@ export function TabGrid({
       scroll.current.scrollBy(key.name === "pageup" ? -0.5 : 0.5, "viewport");
     }
   });
+
+  // The wheel scrolls inside the focused widget only (never through to the
+  // tab). Anywhere else in this tab (another widget, the space between
+  // them, or everywhere while no widget is focused) it scrolls the tab, and
+  // the lists inside unfocused widgets stay where they are.
+  useEffect(() => {
+    if (!visible) return;
+    return routeWheel(renderer, (target) => {
+      const grid = scroll.current;
+      if (!grid || !closest(target, (n) => n === grid)) return undefined;
+      const widgetId = widgetIdOf(target);
+      return widgetId !== undefined && widgetId === active.current
+        ? undefined
+        : grid;
+    });
+  }, [visible, renderer]);
+
+  // A click on the grid outside every widget leaves no widget focused.
+  const clearFocus = (event: MouseEvent) => {
+    if (widgetIdOf(event.target) === undefined) setActiveWidget(null);
+  };
 
   // Focusing a widget scrolls it into view.
   useEffect(() => {
@@ -111,6 +143,7 @@ export function TabGrid({
       visible={visible}
       flexGrow={1}
       flexShrink={1}
+      onMouseDown={clearFocus}
       scrollY
       viewportCulling={false}
       verticalScrollbarOptions={{
@@ -132,4 +165,10 @@ export function TabGrid({
       </box>
     </scrollbox>
   );
+}
+
+/** The widget a renderable belongs to (its slot's widget id). */
+function widgetIdOf(node: Renderable | null): string | undefined {
+  const slot = closest(node, (n) => widgetIdOfSlot(n.id) !== undefined);
+  return slot ? widgetIdOfSlot(slot.id) : undefined;
 }

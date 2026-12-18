@@ -95,8 +95,15 @@ export const WidgetSlot = memo(function WidgetSlot({
   );
 });
 
+const SLOT_PREFIX = "slot-";
+
 export function slotId(widgetId: string): string {
-  return `slot-${widgetId}`;
+  return `${SLOT_PREFIX}${widgetId}`;
+}
+
+/** The widget id of a slot's renderable id; undefined for other ids. */
+export function widgetIdOfSlot(id: string): string | undefined {
+  return id.startsWith(SLOT_PREFIX) ? id.slice(SLOT_PREFIX.length) : undefined;
 }
 
 /** Renders the widget's component with the props of the widget contract. */
