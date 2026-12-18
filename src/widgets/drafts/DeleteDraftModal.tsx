@@ -1,6 +1,6 @@
 import { Modal } from "../../ui/Modal";
 import { Button } from "../../ui/Button";
-import { TOKENS } from "../../ui/tokens";
+import { SPACING, TOKENS } from "../../ui/tokens";
 
 export type DeleteDraftModalProps = {
   name: string;
@@ -19,7 +19,7 @@ export function DeleteDraftModal({
         fg={TOKENS.primary}
         content={`Delete '${name}'? This cannot be undone.`}
       />
-      <box flexDirection="row" gap={1} justifyContent="flex-end">
+      <box flexDirection="row" gap={SPACING.gap} justifyContent="flex-end">
         <Button label="Cancel" onPress={onCancel} />
         <Button label="Delete" variant="danger" onPress={onConfirm} />
       </box>

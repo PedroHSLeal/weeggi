@@ -188,10 +188,19 @@ function cleanText(raw: string): string {
     .trim();
 }
 
-function field(item: string, name: string): string | null {
-  const match = item.match(
+const FIELDS = ["title", "link", "pubDate", "category"] as const;
+type Field = (typeof FIELDS)[number];
+
+/** One pattern per RSS field read, built once. */
+const FIELD_PATTERNS = Object.fromEntries(
+  FIELDS.map((name) => [
+    name,
     new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)</${name}>`),
-  );
+  ]),
+) as Record<Field, RegExp>;
+
+function field(item: string, name: Field): string | null {
+  const match = item.match(FIELD_PATTERNS[name]);
   return match ? cleanText(match[1]!) : null;
 }
 
@@ -634,11 +643,20 @@ function BrazilNews({ settings, updateSettings }: WidgetProps<NewsSettings>) {
       );
   }, [snapshot, pagePath, sources, settings.group, storage]);
 
-  const toggleGroup = useCallback(() => {
-    setSelected(0);
-    setTop(0);
-    updateSettings({ ...settings, group: !settings.group });
-  }, [settings, updateSettings]);
+  /** Another view of the list: it starts again from the top. */
+  const changeView = useCallback(
+    (patch: Partial<NewsSettings>) => {
+      setSelected(0);
+      setTop(0);
+      updateSettings({ ...settings, ...patch });
+    },
+    [settings, updateSettings],
+  );
+
+  const toggleGroup = useCallback(
+    () => changeView({ group: !settings.group }),
+    [changeView, settings.group],
+  );
 
   const copyLink = useCallback(
     (story: Story) => {
@@ -660,12 +678,11 @@ function BrazilNews({ settings, updateSettings }: WidgetProps<NewsSettings>) {
     (step: 1 | -1) => {
       const order: Filter[] = ["all", ...sources];
       const index = order.indexOf(filter);
-      const next = order[(index + step + order.length) % order.length]!;
-      setSelected(0);
-      setTop(0);
-      updateSettings({ ...settings, filter: next });
+      changeView({
+        filter: order[(index + step + order.length) % order.length]!,
+      });
     },
-    [sources, filter, settings, updateSettings],
+    [sources, filter, changeView],
   );
 
   const actions = useMemo<WidgetAction[]>(
@@ -785,19 +802,16 @@ function BrazilNews({ settings, updateSettings }: WidgetProps<NewsSettings>) {
       ? `${error} · r to retry`
       : [
           `${stories.length} stories`,
-          snapshot ? `${clock(snapshot.fetchedAt)}` : null,
+          snapshot ? clock(snapshot.fetchedAt) : null,
           failedNames ? `${failedNames} failed` : null,
           "click copy · double-click open",
         ]
           .filter(Boolean)
           .join(" · "));
+  const wide = width >= 50;
   const groupLabel = settings.group
-    ? width >= 50
-      ? "Newest first"
-      : "Mix"
-    : width >= 50
-      ? "Group by site"
-      : "Group";
+    ? wide ? "Newest first" : "Mix"
+    : wide ? "Group by site" : "Group";
   // The button, with its padding and the gap before it.
   const groupWidth = filter === "all" ? groupLabel.length + 2 + SPACING.gap : 0;
 
@@ -854,13 +868,7 @@ function BrazilNews({ settings, updateSettings }: WidgetProps<NewsSettings>) {
         <text
           flexGrow={1}
           wrapMode="none"
-          fg={
-            notice
-              ? TOKENS.text.muted
-              : error || failedNames
-                ? TOKENS.danger
-                : TOKENS.text.muted
-          }
+          fg={!notice && (error || failedNames) ? TOKENS.danger : TOKENS.text.muted}
           content={fit(footer, width - groupWidth)}
         />
         {filter === "all" && (

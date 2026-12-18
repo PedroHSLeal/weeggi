@@ -151,16 +151,12 @@ class Sink {
   private proc: ReturnType<typeof Bun.spawn> | null = null;
   private t0 = 0;
   private written = 0;
-  private stderr = "";
+  private stderr: () => string = () => "";
 
   constructor(
     private ffplay: string,
     private onDied: (message: string) => void,
   ) {}
-
-  get running() {
-    return this.proc !== null;
-  }
 
   start() {
     this.stop();
@@ -174,14 +170,13 @@ class Sink {
       throw new Error(`could not start ${this.ffplay} (is ffplay installed and on PATH?)`);
     }
     this.proc = proc;
-    this.stderr = "";
     this.t0 = performance.now();
     this.written = 0;
-    collect(proc.stderr as ReadableStream<Uint8Array>, (text) => (this.stderr += text));
+    this.stderr = collectTail(proc.stderr as ReadableStream<Uint8Array>);
     proc.exited.then((code) => {
       if (this.proc !== proc) return; // stopped on purpose
       this.proc = null;
-      this.onDied(lastLine(this.stderr) || `ffplay exited (${code})`);
+      this.onDied(lastLine(this.stderr()) || `ffplay exited (${code})`);
     });
   }
 
@@ -225,13 +220,22 @@ class Sink {
   }
 }
 
-function collect(stream: ReadableStream<Uint8Array>, onText: (t: string) => void) {
+/**
+ * Reads a process's stderr in the background. Only its end is ever needed
+ * (`lastLine`), so just the last few KB are kept; the getter returns them.
+ */
+function collectTail(stream: ReadableStream<Uint8Array>): () => string {
   const decoder = new TextDecoder();
+  let text = "";
   (async () => {
     try {
-      for await (const chunk of stream) onText(decoder.decode(chunk, { stream: true }));
+      for await (const chunk of stream) {
+        text += decoder.decode(chunk, { stream: true });
+        if (text.length > 8192) text = text.slice(-4096);
+      }
     } catch {}
   })();
+  return () => text;
 }
 
 const lastLine = (text: string) =>
@@ -256,14 +260,13 @@ async function decodeSlice(ffmpeg: string, url: string, start: number, seconds: 
   }
   const kill = () => proc.kill();
   signal.addEventListener("abort", kill);
-  let err = "";
-  collect(proc.stderr as ReadableStream<Uint8Array>, (t) => (err += t));
+  const err = collectTail(proc.stderr as ReadableStream<Uint8Array>);
   try {
     const bytes = await new Response(proc.stdout as ReadableStream<Uint8Array>).arrayBuffer();
     const code = await proc.exited;
     if (signal.aborted) throw new DOMException("aborted", "AbortError");
     const frames = Math.floor(bytes.byteLength / 4);
-    if (code !== 0 || frames < SR) throw new Error(lastLine(err) || `ffmpeg failed (${code})`);
+    if (code !== 0 || frames < SR) throw new Error(lastLine(err()) || `ffmpeg failed (${code})`);
     const all = new Int16Array(bytes, 0, frames * 2);
     const left = new Int16Array(frames);
     const right = new Int16Array(frames);
@@ -285,7 +288,7 @@ class EpisodeStream {
   private queuedFrames = 0;
   private stopped = false;
   private wake: (() => void) | null = null;
-  private err = "";
+  private err: () => string = () => "";
   done = false;
   error: string | null = null;
   /** Frames handed to the sink so far. */
@@ -300,7 +303,7 @@ class EpisodeStream {
     } catch {
       throw new Error(`could not start ${ffmpeg} (is ffmpeg installed and on PATH?)`);
     }
-    collect(this.proc.stderr as ReadableStream<Uint8Array>, (t) => (this.err += t));
+    this.err = collectTail(this.proc.stderr as ReadableStream<Uint8Array>);
     this.pump();
   }
 
@@ -336,7 +339,7 @@ class EpisodeStream {
     } catch {}
     if (this.stopped) return;
     const code = await this.proc.exited;
-    if (code !== 0 && !this.stopped) this.error = lastLine(this.err) || `ffmpeg exited (${code})`;
+    if (code !== 0 && !this.stopped) this.error = lastLine(this.err()) || `ffmpeg exited (${code})`;
     this.done = true;
   }
 
@@ -377,7 +380,6 @@ class EpisodeStream {
 
 export type DownloadStatus = {
   enabled: boolean;
-  folder: string | null;
   done: number;
   total: number;
   /** Orders of the episodes already on disk. */
@@ -421,10 +423,6 @@ class Downloader {
     this.onChange();
   }
 
-  get enabled() {
-    return !this.stopped;
-  }
-
   /** Path of the complete local file, or null. */
   local(order: number): string | null {
     const e = this.episodes.find((x) => x.order === order);
@@ -434,7 +432,6 @@ class Downloader {
   status(): DownloadStatus {
     return {
       enabled: !this.stopped,
-      folder: this.folder,
       done: this.done.size,
       total: this.episodes.length,
       local: [...this.done],
@@ -572,8 +569,6 @@ class EternalEngine {
   /** Grain centres (seconds into the slice) from the last ~30 Hz snapshot. */
   grainMids: number[] = [];
   state: SceneState | null = null;
-  /** Seed (int) of the scene the engine is currently playing, if any. */
-  hasScene = false;
 
   constructor(
     lib: Library,
@@ -826,7 +821,9 @@ export class Player {
   subscribe(fn: (s: Status) => void) {
     this.listeners.add(fn);
     fn(this.status());
-    return () => this.listeners.delete(fn);
+    return () => {
+      this.listeners.delete(fn);
+    };
   }
 
   // ---- public controls
@@ -853,13 +850,17 @@ export class Player {
     this.emit(true);
   }
 
+  /** Leaves the episode stream, remembering where it was. */
+  private closeStream() {
+    if (this.mode !== "episode") return;
+    this.resumeAt = this.episodePosition();
+    this.stream?.stop();
+    this.stream = null;
+  }
+
   pause() {
     if (!this.playing) return;
-    if (this.mode === "episode") {
-      this.resumeAt = this.episodePosition();
-      this.stream?.stop();
-      this.stream = null;
-    }
+    this.closeStream();
     this.playing = false;
     this.sink?.stop();
     this.sink = null;
@@ -956,11 +957,7 @@ export class Player {
   }
 
   private enterEternal() {
-    if (this.mode === "episode") {
-      this.resumeAt = this.episodePosition();
-      this.stream?.stop();
-      this.stream = null;
-    }
+    this.closeStream();
     this.mode = "eternal";
   }
 
@@ -1071,10 +1068,7 @@ export class Player {
     if (!episode) return;
     const at = Math.min(Math.max(0, seconds), Math.max(durationSeconds(episode.duration) - 1, 0));
     this.resumeAt = at;
-    if (this.playing) {
-      this.gain = 0;
-      this.openStream(at);
-    }
+    if (this.playing) this.openStream(at);
     this.emit(true);
   }
 

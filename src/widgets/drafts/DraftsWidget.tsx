@@ -1,5 +1,5 @@
 import path from "node:path";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   DraftEditor,
   type DraftEditorHandle,
@@ -73,13 +73,10 @@ function DraftsWidgetBody({ settings, updateSettings, isFocused }: Props) {
     if (file !== settings.file) updateSettings({ ...settings, file });
   };
 
-  const openFile = useCallback(
-    async (file: string) => {
-      selectFile(file);
-      setLoaded({ text: await drafts.readDraft(file) });
-    },
-    [drafts.readDraft, settings],
-  );
+  const openFile = async (file: string) => {
+    selectFile(file);
+    setLoaded({ text: await drafts.readDraft(file) });
+  };
 
   // Open the draft given in the layout (it is created on the first save).
   useEffect(() => {
@@ -141,43 +138,36 @@ function DraftsWidgetBody({ settings, updateSettings, isFocused }: Props) {
 
   // A chosen folder is named in the title: `Drafts · notes/todo.md`.
   const folderName = settings.folder ? `${path.basename(drafts.folder)}/` : "";
-  useWidgetTopbar(
-    activeFile
-      ? `Drafts · ${folderName}${activeFile}`
-      : settings.folder
-        ? `Drafts · ${folderName}`
-        : "Drafts",
-  );
+  const titleTail = folderName + (activeFile ?? "");
+  useWidgetTopbar(titleTail ? `Drafts · ${titleTail}` : "Drafts");
 
   return (
-    <box flexDirection="column" flexGrow={1}>
-      <box flexDirection="row" flexGrow={1} gap={SPACING.gap}>
-        <box
-          flexGrow={1}
-          flexShrink={1}
-          backgroundColor={TOKENS.container.surface}
-        >
-          <DraftEditor
-            ref={editorRef}
-            loaded={loaded}
-            focused={isFocused}
-            onEditorChange={saveDraft}
-          />
-        </box>
-        <box
-          width="30%"
-          flexShrink={0}
-          visible={!noExplorer && settings.showList !== false}
-        >
-          <DraftExplorer
-            files={drafts.files}
-            activeFile={activeFile}
-            compact={compact}
-            onSelect={openFile}
-            onNew={openNew}
-            onDelete={openDelete}
-          />
-        </box>
+    <box flexDirection="row" flexGrow={1} gap={SPACING.gap}>
+      <box
+        flexGrow={1}
+        flexShrink={1}
+        backgroundColor={TOKENS.container.surface}
+      >
+        <DraftEditor
+          ref={editorRef}
+          loaded={loaded}
+          focused={isFocused}
+          onEditorChange={saveDraft}
+        />
+      </box>
+      <box
+        width="30%"
+        flexShrink={0}
+        visible={!noExplorer && settings.showList !== false}
+      >
+        <DraftExplorer
+          files={drafts.files}
+          activeFile={activeFile}
+          compact={compact}
+          onSelect={openFile}
+          onNew={openNew}
+          onDelete={openDelete}
+        />
       </box>
     </box>
   );

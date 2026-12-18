@@ -215,8 +215,29 @@ function parseUrls(text: string): { ok: string[]; bad: string[] } {
   return { ok, bad };
 }
 
+/** The URLs to add, or why the pasted text has none to add. */
+function checkUrls(text: string): { ok: string[] } | { error: string } {
+  const { ok, bad } = parseUrls(text);
+  if (bad.length > 0) return { error: `Not a YouTube URL: ${fit(bad[0]!, 40)}` };
+  if (ok.length === 0) return { error: "Paste one or more YouTube URLs" };
+  return { ok };
+}
+
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
+}
+
+/** The other of two players. */
+const flip = (k: 0 | 1): 0 | 1 => (k === 0 ? 1 : 0);
+
+/** The selected list's index, kept inside the lists there are. */
+function listAt(s: { list: number; lists: readonly unknown[] }): number {
+  return clamp(s.list, 0, s.lists.length - 1);
+}
+
+/** The selected list. */
+function currentList(s: PlayerSettings): Playlist {
+  return s.lists[listAt(s)]!;
 }
 
 function isInt(value: unknown): value is number {
@@ -344,15 +365,6 @@ function lastLine(text: string): string {
   return lines[lines.length - 1] ?? "";
 }
 
-async function exists(file: string): Promise<boolean> {
-  try {
-    await fs.stat(file);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 async function readJson(file: string): Promise<unknown> {
   try {
     return JSON.parse(await fs.readFile(file, "utf8"));
@@ -371,6 +383,11 @@ const USER_AGENT = "weeggi-youtube-player";
 
 type Tools = { ytdlp: string; ffmpeg: string; cache: string };
 type ToolsProgress = { label: string; fraction: number | null };
+
+/** "Getting ffmpeg 42%", or just the label when the size is unknown. */
+function progressText(p: ToolsProgress): string {
+  return p.fraction === null ? p.label : `${p.label} ${Math.floor(p.fraction * 100)}%`;
+}
 
 /**
  * Shared by every copy of the widget: each tool is set up once per weeggi
@@ -417,7 +434,7 @@ async function ensureTools(
     if (withFfmpeg) {
       if (!ffmpegReady) {
         const task = (async () => {
-          if (!(await exists(tools.ffmpeg))) {
+          if (!(await fs.exists(tools.ffmpeg))) {
             await installFfmpeg(path.dirname(tools.ffmpeg));
           }
         })();
@@ -441,7 +458,7 @@ async function setUpYtDlp(folder: string, tools: Tools): Promise<void> {
   const markChecked = () =>
     fs.writeFile(statePath, JSON.stringify({ checked: Date.now() }));
 
-  if (!(await exists(tools.ytdlp))) {
+  if (!(await fs.exists(tools.ytdlp))) {
     await installYtDlp(tools.ytdlp);
     await markChecked();
   } else if (
@@ -1143,11 +1160,16 @@ class Deck {
     this.preload();
   }
 
+  /** The player that is not `k` (by default the hidden one). */
+  private other(k: 0 | 1 = this.active) {
+    return this.players[flip(k)];
+  }
+
   /** Opens the next piece, paused, in the hidden player. */
   private preload(): void {
     const next = this.index + 1;
     const piece = this.stream?.pieces[next];
-    const other = this.players[this.active === 0 ? 1 : 0];
+    const other = this.other();
     if (!piece || !other || this.preloaded === next) return;
     other.pause();
     if (other.source === piece.file) other.seek(0);
@@ -1158,7 +1180,7 @@ class Deck {
 
   private cancelEarly(): void {
     if (!this.early) return;
-    const other = this.players[this.active === 0 ? 1 : 0];
+    const other = this.other();
     other?.pause();
     other?.seek(0);
     this.early = false;
@@ -1193,7 +1215,7 @@ class Deck {
       this.preloaded === this.index + 1 &&
       player.duration - t <= this.lead
     ) {
-      const other = this.players[k === 0 ? 1 : 0];
+      const other = this.other(k);
       if (!other) return;
       this.early = true;
       this.measuring = true;
@@ -1206,7 +1228,7 @@ class Deck {
     const s = this.stream;
     if (k !== this.active || !s) return;
     if (this.preloaded === this.index + 1) {
-      const next: 0 | 1 = k === 0 ? 1 : 0;
+      const next = flip(k);
       this.setActive(next);
       if (!this.early && this.playing) this.players[next]?.play();
       this.early = false;
@@ -1368,7 +1390,7 @@ function YouTubePlayer({
   updateSettings,
 }: WidgetProps<PlayerSettings>) {
   const { lists, quality, volume } = settings;
-  const listIndex = clamp(settings.list, 0, lists.length - 1);
+  const listIndex = listAt(settings);
   const list = lists[listIndex]!;
   const count = list.urls.length;
   const item = count > 0 ? clamp(settings.item, 0, count - 1) : 0;
@@ -1387,6 +1409,9 @@ function YouTubePlayer({
       updateSettings({ ...latest.current, ...patch }),
     [updateSettings],
   );
+  /** Volume up or down a step, kept to one decimal. */
+  const nudgeVolume = (step: number) =>
+    save({ volume: Math.round(clamp(latest.current.volume + step, 0, 1) * 10) / 10 });
 
   /** Bumped to (re)start playback; null while stopped. */
   const [run, setRun] = useState<number | null>(null);
@@ -1445,7 +1470,7 @@ function YouTubePlayer({
   const advance = useCallback(
     (step: number, auto = false) => {
       const s = latest.current;
-      const l = s.lists[clamp(s.list, 0, s.lists.length - 1)]!;
+      const l = currentList(s);
       const n = l.urls.length;
       if (n === 0) return;
       let next = clamp(s.item, 0, n - 1) + step;
@@ -1485,7 +1510,7 @@ function YouTubePlayer({
   const switchList = useCallback(
     (step: number) => {
       const s = latest.current;
-      const next = (clamp(s.list, 0, s.lists.length - 1) + step + s.lists.length) % s.lists.length;
+      const next = (listAt(s) + step + s.lists.length) % s.lists.length;
       save({ list: next, item: 0 });
       setCursor(0);
       setTop(0);
@@ -1498,7 +1523,7 @@ function YouTubePlayer({
   const removeAt = useCallback(
     (index: number) => {
       const s = latest.current;
-      const at = clamp(s.list, 0, s.lists.length - 1);
+      const at = listAt(s);
       const l = s.lists[at]!;
       if (index < 0 || index >= l.urls.length) return;
       const lists = s.lists.map((x, i) =>
@@ -1513,7 +1538,6 @@ function YouTubePlayer({
 
   // ---- expanding playlists
 
-  const expandBusy = useRef(false);
   const expandAbort = useRef<AbortController | null>(null);
   useEffect(() => () => expandAbort.current?.abort(), []);
 
@@ -1525,8 +1549,7 @@ function YouTubePlayer({
    */
   const expand = useCallback(
     async (target: string): Promise<string | null> => {
-      if (expandBusy.current) return "Already reading a playlist";
-      expandBusy.current = true;
+      if (expandAbort.current) return "Already reading a playlist";
       const controller = new AbortController();
       expandAbort.current = controller;
       const { signal } = controller;
@@ -1537,19 +1560,12 @@ function YouTubePlayer({
           toolsDir,
           (p) => {
             if (signal.aborted) return;
-            setExpanding(
-              p.fraction === null
-                ? p.label
-                : `${p.label} ${Math.floor(p.fraction * 100)}%`,
-            );
+            setExpanding(progressText(p));
           },
           false,
         );
         setExpanding("Reading the playlist…");
-        const before = latest.current;
-        const size =
-          before.lists[clamp(before.list, 0, before.lists.length - 1)]!.urls
-            .length;
+        const size = currentList(latest.current).urls.length;
         // Room for the videos where the playlist's own row was.
         const room = MAX_URLS - size + 1;
         if (room < 1) return `A list holds up to ${MAX_URLS} videos`;
@@ -1558,7 +1574,7 @@ function YouTubePlayer({
 
         // The list may have changed while yt-dlp read: use it as it is now.
         const s = latest.current;
-        const at = clamp(s.list, 0, s.lists.length - 1);
+        const at = listAt(s);
         const l = s.lists[at]!;
         const index = l.urls.indexOf(target);
         if (index < 0) return "The playlist is no longer in the list";
@@ -1613,8 +1629,7 @@ function YouTubePlayer({
       } catch (error) {
         return isAbort(error) ? "Stopped" : messageOf(error);
       } finally {
-        expandBusy.current = false;
-        if (expandAbort.current === controller) expandAbort.current = null;
+        expandAbort.current = null;
         if (!signal.aborted) setExpanding(null);
       }
     },
@@ -1627,9 +1642,7 @@ function YouTubePlayer({
   /** "Expand" (e): the selected row's playlist. */
   const expandSelected = useCallback(
     (index: number) => {
-      const target = latest.current.lists[
-        clamp(latest.current.list, 0, latest.current.lists.length - 1)
-      ]!.urls[index];
+      const target = currentList(latest.current).urls[index];
       if (!target || !canExpand(target)) {
         flash("Select a playlist or a channel to expand it", true);
         return;
@@ -1645,7 +1658,7 @@ function YouTubePlayer({
   const addUrls = useCallback(
     (urls: string[], expandThem: boolean) => {
       const s = latest.current;
-      const at = clamp(s.list, 0, s.lists.length - 1);
+      const at = listAt(s);
       const lists = s.lists.map((l, i) =>
         i === at ? { ...l, urls: [...l.urls, ...urls].slice(0, MAX_URLS) } : l,
       );
@@ -1895,17 +1908,13 @@ function YouTubePlayer({
     else if (ch === "e") expandSelected(cursor);
     else if (ch === "x" || key.name === "delete") removeAt(cursor);
     else if (ch === "+" || ch === "=") {
-      save({ volume: Math.round(clamp(volume + 0.1, 0, 1) * 10) / 10 });
+      nudgeVolume(0.1);
       setMuted(false);
-    } else if (ch === "-" || ch === "_") {
-      save({ volume: Math.round(clamp(volume - 0.1, 0, 1) * 10) / 10 });
-    } else if (ch === "m") setMuted((m) => !m);
-    else if (ch === "o") {
+    } else if (ch === "-" || ch === "_") nudgeVolume(-0.1);
+    else if (ch === "m") setMuted((m) => !m);
+    else if (ch === "o" || ch === "y") {
       const target = list.urls[cursor] ?? url;
-      if (target) openExternal(target);
-    } else if (ch === "y") {
-      const target = list.urls[cursor] ?? url;
-      if (target) copyUrl(target);
+      if (target) (ch === "o" ? openExternal : copyUrl)(target);
     }
   });
 
@@ -1959,10 +1968,7 @@ function YouTubePlayer({
         };
       case "tools":
         return {
-          text:
-            phase.fraction === null
-              ? phase.label
-              : `${phase.label} ${Math.floor(phase.fraction * 100)}%`,
+          text: progressText(phase),
           color: TOKENS.text.muted,
         };
       case "loading":
@@ -2036,26 +2042,19 @@ function YouTubePlayer({
         backgroundColor={TOKENS.container.surface}
         onMouseDown={togglePlay}
       >
-        <video
-          ref={attachA}
-          position="absolute"
-          left={0}
-          top={0}
-          width="100%"
-          height="100%"
-          volume={volume}
-          muted={muted}
-        />
-        <video
-          ref={attachB}
-          position="absolute"
-          left={0}
-          top={0}
-          width="100%"
-          height="100%"
-          volume={volume}
-          muted={muted}
-        />
+        {[attachA, attachB].map((attach, i) => (
+          <video
+            key={i}
+            ref={attach}
+            position="absolute"
+            left={0}
+            top={0}
+            width="100%"
+            height="100%"
+            volume={volume}
+            muted={muted}
+          />
+        ))}
         {overlay && (
           <box
             position="absolute"
@@ -2256,23 +2255,19 @@ function AddDialog({
 }) {
   const [text, setText] = useState("");
   const [error, setError] = useState<string | undefined>();
-  const playlists = parseUrls(text).ok.filter(canExpand).length;
+  const hasPlaylists = parseUrls(text).ok.some(canExpand);
 
   const submit = (expandThem: boolean) => {
-    const { ok, bad } = parseUrls(text);
-    if (bad.length > 0) {
-      setError(`Not a YouTube URL: ${fit(bad[0]!, 40)}`);
+    const checked = checkUrls(text);
+    if ("error" in checked) {
+      setError(checked.error);
       return;
     }
-    if (ok.length === 0) {
-      setError("Paste one or more YouTube URLs");
-      return;
-    }
-    onAdd(ok, expandThem);
+    onAdd(checked.ok, expandThem);
     onClose();
   };
   // Enter does what the primary button says.
-  const form = useFormFocus(1, () => submit(playlists > 0));
+  const form = useFormFocus(1, () => submit(hasPlaylists));
 
   return (
     <Modal title={`Add to ${listName}`}>
@@ -2287,30 +2282,26 @@ function AddDialog({
           setText(value);
           setError(undefined);
         }}
-        onSubmit={() => submit(playlists > 0)}
+        onSubmit={() => submit(hasPlaylists)}
         error={error}
       />
       <text
         fg={TOKENS.text.muted}
         content={
-          playlists > 0
+          hasPlaylists
             ? "Add videos puts the videos of each playlist or channel in the list; Add keeps the URL as one row."
             : "Videos, live streams, a channel's /live page, playlists and channels."
         }
       />
       <box flexDirection="row" gap={SPACING.gap} justifyContent="flex-end">
         <Button label="Cancel" onPress={onClose} />
-        {playlists > 0 ? (
-          <>
-            <Button label="Add" onPress={() => submit(false)} />
-            <Button
-              label="Add videos"
-              variant="primary"
-              onPress={() => submit(true)}
-            />
-          </>
-        ) : (
-          <Button label="Add" variant="primary" onPress={() => submit(false)} />
+        <Button
+          label="Add"
+          variant={hasPlaylists ? "secondary" : "primary"}
+          onPress={() => submit(false)}
+        />
+        {hasPlaylists && (
+          <Button label="Add videos" variant="primary" onPress={() => submit(true)} />
         )}
       </box>
     </Modal>
@@ -2325,9 +2316,7 @@ function PlayerSettingsDialog({
   close,
 }: WidgetSettingsProps<PlayerSettings>) {
   const [lists, setLists] = useState<Playlist[]>(settings.lists);
-  const [at, setAt] = useState(
-    clamp(settings.list, 0, settings.lists.length - 1),
-  );
+  const [at, setAt] = useState(listAt(settings));
   const [adding, setAdding] = useState("");
   const [addError, setAddError] = useState<string | undefined>();
   const [quality, setQuality] = useState<Quality>(settings.quality);
@@ -2338,15 +2327,12 @@ function PlayerSettingsDialog({
     setLists(lists.map((l, i) => (i === at ? next : l)));
 
   const add = () => {
-    const { ok, bad } = parseUrls(adding);
-    if (bad.length > 0) {
-      setAddError(`Not a YouTube URL: ${fit(bad[0]!, 40)}`);
+    const checked = checkUrls(adding);
+    if ("error" in checked) {
+      setAddError(checked.error);
       return false;
     }
-    if (ok.length === 0) {
-      setAddError("Paste one or more YouTube URLs");
-      return false;
-    }
+    const { ok } = checked;
     if (current.urls.length + ok.length > MAX_URLS) {
       setAddError(`At most ${MAX_URLS} videos in a list`);
       return false;

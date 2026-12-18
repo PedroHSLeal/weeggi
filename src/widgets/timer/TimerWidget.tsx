@@ -26,7 +26,7 @@ const STAGE_LABEL: Record<TimerStage, string> = {
 };
 
 export function TimerWidget({ settings }: WidgetProps<TimerSettings>) {
-  // Stable reference: useCountdown rebuilds its callbacks when config changes.
+  // Stable reference: useCountdown re-checks the duration whenever config changes.
   const config = useMemo(() => resolveTimerConfig(settings), [settings]);
   const countdown = useCountdown(config);
   const { noButtons, smallFont } = useWidgetBreakpoints(BREAKPOINTS);

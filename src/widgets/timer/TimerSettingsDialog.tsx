@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Button } from "../../ui/Button";
 import { Modal } from "../../ui/Modal";
 import { TextField, useFormFocus } from "../../ui/TextField";
-import { TOKENS } from "../../ui/tokens";
+import { SPACING, TOKENS } from "../../ui/tokens";
 import type { WidgetSettingsProps } from "../types";
 import {
   resolveTimerConfig,
@@ -95,7 +95,7 @@ export function TimerSettingsDialog({
         fg={TOKENS.text.muted}
         content="Tab moves between fields. A running timer uses new durations from its next stage."
       />
-      <box flexDirection="row" gap={1} justifyContent="flex-end">
+      <box flexDirection="row" gap={SPACING.gap} justifyContent="flex-end">
         <Button label="Cancel" onPress={close} />
         <Button label="Save" variant="primary" onPress={submit} />
       </box>

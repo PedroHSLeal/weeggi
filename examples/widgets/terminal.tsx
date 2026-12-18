@@ -87,8 +87,15 @@ function defaultColours(): string {
 
 /** A full reset (RIS, or OSC 110/111) drops the default colours set above. */
 function resetsColours(data: Uint8Array): boolean {
-  const text = new TextDecoder().decode(data);
-  return text.includes("\x1bc") || text.includes("\x1b]110") || text.includes("\x1b]111");
+  // Scans the bytes (no decode): ESC c, or ESC ] 1 1 0 / ESC ] 1 1 1.
+  for (let i = data.indexOf(0x1b); i !== -1; i = data.indexOf(0x1b, i + 1)) {
+    if (data[i + 1] === 0x63) return true;
+    if (data[i + 1] === 0x5d && data[i + 2] === 0x31 && data[i + 3] === 0x31) {
+      const last = data[i + 4];
+      if (last === 0x30 || last === 0x31) return true;
+    }
+  }
+  return false;
 }
 
 // ------------------------------------------------------------ settings ----
@@ -149,19 +156,30 @@ function parseSettings(raw: RawSettings, at: string): TerminalSettings {
 }
 
 /** The program and arguments that actually run. */
-function resolveCommand(s: TerminalSettings): { shell: string; args: string[] } {
-  if (s.shell) return { shell: s.shell, args: s.args };
-  if (process.platform === "win32") {
-    return { shell: Bun.which("pwsh") ? "pwsh.exe" : "powershell.exe", args: ["-NoLogo"] };
-  }
-  return { shell: process.env.SHELL || "/bin/sh", args: [] };
+type Command = { shell: string; args: string[] };
+
+function resolveCommand(s: TerminalSettings): Command {
+  return s.shell ? { shell: s.shell, args: s.args } : defaultCommand();
+}
+
+/** The shell used when none is set: looked up once (`Bun.which` searches PATH). */
+let defaultShell: Command | undefined;
+function defaultCommand(): Command {
+  defaultShell ??=
+    process.platform === "win32"
+      ? { shell: Bun.which("pwsh") ? "pwsh.exe" : "powershell.exe", args: ["-NoLogo"] }
+      : { shell: process.env.SHELL || "/bin/sh", args: [] };
+  return defaultShell;
 }
 
 function resolveCwd(cwd: string): string {
-  if (!cwd) return os.homedir();
-  if (cwd === "~") return os.homedir();
+  if (!cwd || cwd === "~") return os.homedir();
   if (cwd.startsWith("~/") || cwd.startsWith("~\\")) return path.join(os.homedir(), cwd.slice(2));
   return path.resolve(os.homedir(), cwd);
+}
+
+function isDir(p: string): boolean {
+  return existsSync(p) && statSync(p).isDirectory();
 }
 
 function shellName(shell: string): string {
@@ -253,7 +271,7 @@ function Terminal({ settings, isFocused }: WidgetProps<TerminalSettings>) {
     // A fresh screen for every session (the element is keyed by sessionKey).
     termRef.current?.write(defaultColours());
 
-    if (!existsSync(cwd) || !statSync(cwd).isDirectory()) {
+    if (!isDir(cwd)) {
       setStatus({ kind: "error", message: `Folder not found: ${cwd}` });
       return;
     }
@@ -443,7 +461,7 @@ function fit(text: string, width: number): string {
 // ----------------------------------------------------- settings dialog ----
 
 function TerminalSettingsDialog({ settings, save, close }: WidgetSettingsProps<TerminalSettings>) {
-  const auto = resolveCommand({ ...settings, shell: "" });
+  const auto = defaultCommand();
   const [title, setTitle] = useState(settings.title);
   const [command, setCommand] = useState(settings.shell ? joinCommand([settings.shell, ...settings.args]) : "");
   const [cwd, setCwd] = useState(settings.cwd);
@@ -457,7 +475,7 @@ function TerminalSettingsDialog({ settings, save, close }: WidgetSettingsProps<T
     const folder = cwd.trim();
     const resolved = resolveCwd(folder);
     const badCommand = parts.length > 0 && !Bun.which(parts[0]!) && !existsSync(parts[0]!);
-    const badFolder = !!folder && !(existsSync(resolved) && statSync(resolved).isDirectory());
+    const badFolder = !!folder && !isDir(resolved);
     setCommandError(badCommand ? `"${parts[0]}" was not found on PATH` : undefined);
     setCwdError(badFolder ? `Not a folder: ${resolved}` : undefined);
     if (badCommand || badFolder) return;

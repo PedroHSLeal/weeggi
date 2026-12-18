@@ -59,11 +59,11 @@ export const hostReact = React;
 // ------------------------------------------------------------ settings ----
 
 const FEEDS = {
-  news: { label: "Front page", path: "news", api: "topstories" },
-  newest: { label: "Newest", path: "newest", api: "newstories" },
-  ask: { label: "Ask HN", path: "ask", api: "askstories" },
-  show: { label: "Show HN", path: "show", api: "showstories" },
-  best: { label: "Best", path: "best", api: "beststories" },
+  news: { label: "Front page", api: "topstories" },
+  newest: { label: "Newest", api: "newstories" },
+  ask: { label: "Ask HN", api: "askstories" },
+  show: { label: "Show HN", api: "showstories" },
+  best: { label: "Best", api: "beststories" },
 } as const;
 
 type Feed = keyof typeof FEEDS;
@@ -135,7 +135,7 @@ type Batch = { stories: Story[]; next: string | number | null };
 
 const HN = "https://news.ycombinator.com";
 const itemUrl = (id: string) => `${HN}/item?id=${id}`;
-const feedUrl = (feed: Feed) => `${HN}/${FEEDS[feed].path}`;
+const feedUrl = (feed: Feed) => `${HN}/${feed}`;
 const PAGE_SIZE = 30;
 const TIMEOUT_MS = 30_000;
 
@@ -466,6 +466,10 @@ const NOTICE_MS = 2500;
 const OPEN_ICON = "↗";
 
 type Busy = "refresh" | "more";
+const BUSY_LABEL: Record<Busy, string> = {
+  refresh: " · updating…",
+  more: " · loading more…",
+};
 
 function HackerNews({ settings }: WidgetProps<HnSettings>) {
   const { feed, pages, refreshMinutes, source } = settings;
@@ -637,9 +641,9 @@ function HackerNews({ settings }: WidgetProps<HnSettings>) {
     };
   }, [refresh, refreshMinutes]);
 
-  const stories = snapshot?.feed === feed ? snapshot.stories : [];
-  const canLoadMore =
-    !!snapshot && snapshot.feed === feed && snapshot.next !== null;
+  const feedSnapshot = snapshot?.feed === feed ? snapshot : null;
+  const stories = feedSnapshot?.stories ?? [];
+  const canLoadMore = !!feedSnapshot && feedSnapshot.next !== null;
 
   const openPage = useCallback(() => {
     if (snapshot) openExternal(pagePath);
@@ -667,12 +671,7 @@ function HackerNews({ settings }: WidgetProps<HnSettings>) {
     ],
     [refresh, openPage],
   );
-  const status =
-    busy === "refresh"
-      ? " · updating…"
-      : busy === "more"
-        ? " · loading more…"
-        : "";
+  const status = busy ? BUSY_LABEL[busy] : "";
   useWidgetTopbar(`HN · ${FEEDS[feed].label}${status}`, actions);
 
   // One row per story, and the footer (status + More) at the bottom.

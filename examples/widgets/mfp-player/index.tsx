@@ -141,12 +141,7 @@ function MfpPlayer({ instanceId, settings, updateSettings }: WidgetProps<Setting
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
 
-  useEffect(() => {
-    const unsubscribe = player.subscribe(setS);
-    return () => {
-      unsubscribe();
-    };
-  }, [player]);
+  useEffect(() => player.subscribe(setS), [player]);
   useEffect(() => () => releasePlayer(instanceId), [instanceId]);
 
   useEffect(() => {
@@ -209,8 +204,11 @@ function MfpPlayer({ instanceId, settings, updateSettings }: WidgetProps<Setting
     updateSettings({ ...settings, preset: list[(i + 1) % list.length]! });
   };
 
+  // The episode playing: in remix mode, the one the plan is on.
+  const planEpisode = s.plan ? s.episodes.find((e) => e.title === s.plan!.episode) : undefined;
+  const playingOrder = s.mode === "episode" ? s.episode?.order : planEpisode?.order;
+  const shownEpisode = s.mode === "episode" ? s.episode : (planEpisode ?? s.episode);
   // Follow the playing episode with the list cursor.
-  const playingOrder = s.mode === "episode" ? s.episode?.order : s.plan ? s.episodes.find((e) => e.title === s.plan!.episode)?.order : undefined;
   useEffect(() => {
     if (playingOrder != null) setCursor(playingOrder);
     setTrackOffset(0);
@@ -409,7 +407,7 @@ function MfpPlayer({ instanceId, settings, updateSettings }: WidgetProps<Setting
               onScroll={moveCursor}
             />
           ) : (
-            <TrackList s={s} rows={listRows} width={width} offset={trackOffset} onScroll={moveCursor} />
+            <TrackList episode={shownEpisode} rows={listRows} width={width} offset={trackOffset} onScroll={moveCursor} />
           )}
         </box>
       )}
@@ -424,9 +422,8 @@ function MfpPlayer({ instanceId, settings, updateSettings }: WidgetProps<Setting
   );
 }
 
-type ScrollEvent = { scroll?: { direction?: string }; stopPropagation?: () => void };
+type ScrollEvent = { scroll?: { direction?: string } };
 const wheel = (onScroll: (step: number) => void) => (e: ScrollEvent) => {
-  e.stopPropagation?.();
   const d = e.scroll?.direction;
   if (d === "up") onScroll(-1);
   else if (d === "down") onScroll(1);
@@ -476,14 +473,13 @@ function EpisodeList(props: {
   );
 }
 
-function TrackList(props: { s: Status; rows: number; width: number; offset: number; onScroll: (step: number) => void }) {
-  const { s, rows, width } = props;
-  const ep = s.mode === "episode" ? s.episode : (s.episodes.find((e) => e.title === s.plan?.episode) ?? s.episode);
-  const tracks = ep?.tracklist ?? [];
+function TrackList(props: { episode: Status["episode"]; rows: number; width: number; offset: number; onScroll: (step: number) => void }) {
+  const { rows, width } = props;
+  const tracks = props.episode?.tracklist ?? [];
   const offset = Math.min(props.offset, Math.max(0, tracks.length - rows));
   return (
     <box flexDirection="column" flexGrow={1} paddingX={1} onMouseScroll={wheel(props.onScroll)}>
-      <text fg={TOKENS.primary} attributes={TextAttributes.BOLD} wrapMode="none" content={fit(ep?.title ?? "", width - 2)} flexShrink={0} />
+      <text fg={TOKENS.primary} attributes={TextAttributes.BOLD} wrapMode="none" content={fit(props.episode?.title ?? "", width - 2)} flexShrink={0} />
       {tracks.slice(offset, offset + rows - 1).map((t, i) => (
         <text
           key={offset + i}

@@ -403,9 +403,7 @@ function LofiRadio({ settings, updateSettings }: WidgetProps<RadioSettings>) {
         label: "previous station",
         onPress: () => select(index - 1),
       },
-      on
-        ? { icon: "◼", label: "stop", onPress: toggle }
-        : { icon: "▷", label: "play", onPress: toggle },
+      { icon: on ? "◼" : "▷", label: on ? "stop" : "play", onPress: toggle },
       { icon: "▸", label: "next station", onPress: () => select(index + 1) },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -474,7 +472,8 @@ function LofiRadio({ settings, updateSettings }: WidgetProps<RadioSettings>) {
         </box>
       </box>
 
-      <Show when={!noList && listRows > 0}>
+      {/* Without the list, a spacer keeps the buttons at the bottom. */}
+      {!noList && listRows > 0 ? (
         <box flexDirection="column" flexGrow={1}>
           {shown.map((s, i) => {
             const at = first + i;
@@ -498,12 +497,9 @@ function LofiRadio({ settings, updateSettings }: WidgetProps<RadioSettings>) {
             );
           })}
         </box>
-      </Show>
-
-      {/* Without the list, keep the buttons at the bottom. */}
-      <Show when={noList || listRows === 0}>
+      ) : (
         <box flexGrow={1} />
-      </Show>
+      )}
 
       <Show when={!noButtons}>
         <box flexDirection="row" gap={SPACING.gap} flexShrink={0}>

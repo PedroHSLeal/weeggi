@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Button } from "../../ui/Button";
 import { Modal } from "../../ui/Modal";
 import { TextField, useFormFocus } from "../../ui/TextField";
-import { TOKENS } from "../../ui/tokens";
+import { SPACING, TOKENS } from "../../ui/tokens";
 import { draftsFolder, expandHome, listDrafts } from "../../services/drafts";
 import type { WidgetSettingsProps } from "../types";
 import type { DraftsSettings } from "./DraftsWidget";
@@ -56,7 +56,6 @@ export function DraftsSettingsDialog({
         setFiles([]);
         return;
       }
-      setProblem(null);
       const found = await listDrafts(
         draftsFolder(instanceId, typed || undefined),
       ).catch(() => []);
@@ -103,31 +102,35 @@ export function DraftsSettingsDialog({
         error={problem ?? undefined}
       />
 
-      {!global && <text fg={TOKENS.text.muted} content="Open draft" />}
-      {global ? null : files === null ? (
-        <text fg={TOKENS.text.muted} content="Loading…" />
-      ) : files.length === 0 ? (
-        <text fg={TOKENS.text.muted} content="No drafts in this folder" />
-      ) : (
-        <box flexDirection="row" flexWrap="wrap" gap={1}>
-          {files.slice(0, MAX_SHOWN).map((name) => (
-            <Button
-              key={name}
-              label={name}
-              variant={name === file ? "primary" : "secondary"}
-              onPress={() => setFile(name)}
+      {!global && (
+        <>
+          <text fg={TOKENS.text.muted} content="Open draft" />
+          {files === null ? (
+            <text fg={TOKENS.text.muted} content="Loading…" />
+          ) : files.length === 0 ? (
+            <text fg={TOKENS.text.muted} content="No drafts in this folder" />
+          ) : (
+            <box flexDirection="row" flexWrap="wrap" gap={SPACING.gap}>
+              {files.slice(0, MAX_SHOWN).map((name) => (
+                <Button
+                  key={name}
+                  label={name}
+                  variant={name === file ? "primary" : "secondary"}
+                  onPress={() => setFile(name)}
+                />
+              ))}
+            </box>
+          )}
+          {files && files.length > MAX_SHOWN && (
+            <text
+              fg={TOKENS.text.muted}
+              content={`… ${files.length - MAX_SHOWN} more: open them from the widget's list`}
             />
-          ))}
-        </box>
-      )}
-      {!global && files && files.length > MAX_SHOWN && (
-        <text
-          fg={TOKENS.text.muted}
-          content={`… ${files.length - MAX_SHOWN} more: open them from the widget's list`}
-        />
+          )}
+        </>
       )}
 
-      <box flexDirection="row" gap={1}>
+      <box flexDirection="row" gap={SPACING.gap}>
         <text
           flexGrow={1}
           fg={TOKENS.text.muted}
@@ -140,7 +143,7 @@ export function DraftsSettingsDialog({
         />
       </box>
 
-      <box flexDirection="row" gap={1} justifyContent="flex-end">
+      <box flexDirection="row" gap={SPACING.gap} justifyContent="flex-end">
         <Button label="Cancel" onPress={close} />
         <Button label="Save" variant="primary" onPress={submit} />
       </box>

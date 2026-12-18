@@ -7,17 +7,11 @@ export enum TimerStage {
   LONG_BREAK = "longBreak",
 }
 
-export type CountdownState = Readonly<{
-  stage: TimerStage;
-  remainingSeconds: number;
-  formattedTime: string;
-}>;
-
 const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_HOUR = 3600;
 
 /** Turns a number of seconds into "MM:SS" (or "HH:MM:SS" when over an hour). */
-export function formatTime(totalSeconds: number): string {
+function formatTime(totalSeconds: number): string {
   const hours = Math.floor(totalSeconds / SECONDS_PER_HOUR);
   const minutes = Math.floor(
     (totalSeconds % SECONDS_PER_HOUR) / SECONDS_PER_MINUTE,
@@ -32,10 +26,7 @@ export function formatTime(totalSeconds: number): string {
 }
 
 /** How many seconds a given stage lasts, based on the config. */
-export function getDurationSeconds(
-  config: PomodoroConfig,
-  stage: TimerStage,
-): number {
+function getDurationSeconds(config: PomodoroConfig, stage: TimerStage): number {
   const minutes = {
     [TimerStage.POMODORO]: config.pomodoro,
     [TimerStage.SHORT_BREAK]: config.shortBreak,
@@ -49,7 +40,6 @@ const ONE_SECOND_MS = 1000;
 
 export type CountdownController = {
   stage: TimerStage;
-  remainingSeconds: number;
   formattedTime: string;
   isRunning: boolean;
   play: () => void;
@@ -57,7 +47,7 @@ export type CountdownController = {
   reset: () => void;
 };
 
-export function getNextStage(
+function getNextStage(
   current: TimerStage,
   completedPomodoros: number,
   config: PomodoroConfig,
@@ -156,7 +146,6 @@ export function useCountdown(config: PomodoroConfig): CountdownController {
 
   return {
     stage,
-    remainingSeconds,
     formattedTime: formatTime(remainingSeconds),
     isRunning,
     play: playTimer,

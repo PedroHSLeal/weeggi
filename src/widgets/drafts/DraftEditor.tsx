@@ -54,9 +54,9 @@ export function DraftEditor({
   const verticalHostRef = useRef<BoxRenderable>(null);
   const verticalRef = useRef<ScrollBarRenderable | null>(null);
   const tokens = useTokens();
-  const scrollToRef = useRef<((axis: "x" | "y", position: number) => void) | null>(
-    null,
-  );
+  const scrollToRef = useRef<
+    ((axis: "x" | "y", position: number) => void) | null
+  >(null);
   const [horizontal, setHorizontal] = useState({
     size: 0,
     viewport: 0,
@@ -228,13 +228,7 @@ export function DraftEditor({
   }, [tokens]);
 
   return (
-    <box
-      flexDirection="column"
-      height="100%"
-      paddingLeft={1}
-      // The text area scrolls itself; the wheel must not scroll the dashboard.
-      onMouseScroll={(e) => e.stopPropagation()}
-    >
+    <box flexDirection="column" height="100%" paddingLeft={1}>
       <box flexDirection="row" flexGrow={1} flexShrink={1}>
         <textarea
           ref={textAreaRef}
