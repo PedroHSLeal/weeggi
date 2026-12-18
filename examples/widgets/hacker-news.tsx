@@ -2,31 +2,32 @@
  * Example third-party widget: Hacker News. Copy this file to
  * ~/.config/weeggi/widgets/ and add it with Ctrl+N.
  *
- * It reads a Hacker News list (front page, newest, Ask, Show or best) with
- * Bun's headless browser, `Bun.WebView`: it loads news.ycombinator.com the
- * way a browser does and reads the stories out of the page. If WebView is
- * not available (an older Bun, or no Chrome / Edge / Chromium /
- * Brave installed), it uses the official Hacker News API instead.
+ * It reads a Hacker News list (front page, newest, Ask, Show or best) from
+ * the official Hacker News API. Set "Read with" to WebView in ≡ (or
+ * "source": "webview") to read news.ycombinator.com itself with Bun's
+ * headless browser, `Bun.WebView`, the way a browser does; that needs
+ * Chrome, Edge, Chromium or Brave (or macOS), and falls back to the API
+ * when it fails.
  *
  * From the links it builds a page, `index.html`, in the widget's folder
  * (~/.config/weeggi/widgets/hacker-news/<id>/), and opens it in your browser
  * with ↗. The last list is also saved there, so it shows at once after a
  * restart.
  *
- * Network: news.ycombinator.com (WebView), or hacker-news.firebaseio.com
- * (API). Runs: a headless browser while it refreshes or loads more, your
- * default browser when you open a link, and the clipboard command (clip,
+ * Network: hacker-news.firebaseio.com (API), or news.ycombinator.com
+ * (WebView). Runs: a headless browser while it refreshes or loads more (only
+ * with WebView), your default browser when you open a link, and the clipboard command (clip,
  * pbcopy, wl-copy or xclip) when you copy one.
  *
  * Mouse: the wheel scrolls the list · a click copies the story's link · a
  * double click opens it · "Load more" adds the next, older page under the
- * list (it follows Hacker News' own "More" link).
+ * list.
  *
  * Keys (while active): ↑/↓ or k/j select · Enter open the link · y copy it
  * · c open the comments · m load more · r refresh · o open the built page.
  *
  * Settings (layout.json):
- *   { "feed": "news", "pages": 1, "refreshMinutes": 15, "source": "webview" }
+ *   { "feed": "news", "pages": 1, "refreshMinutes": 15, "source": "api" }
  */
 import * as React from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -81,7 +82,7 @@ const DEFAULTS: HnSettings = {
   feed: "news",
   pages: 1,
   refreshMinutes: 15,
-  source: "webview",
+  source: "api",
 };
 
 const MAX_PAGES = 3;
@@ -960,7 +961,7 @@ function HnSettingsDialog({
       <box flexDirection="row" gap={SPACING.gap}>
         <text fg={TOKENS.text.muted} content="Read with" />
         <Button
-          label={source === "webview" ? "WebView (browser)" : "API"}
+          label={source === "webview" ? "WebView (browser)" : "API (default)"}
           onPress={() => setSource(source === "webview" ? "api" : "webview")}
         />
       </box>
@@ -980,7 +981,7 @@ const hackerNews: WidgetDefinition<HnSettings> = {
   type: "hacker-news",
   title: "Hacker News",
   description:
-    "Hacker News links, read with Bun's WebView, and a page built from them",
+    "Hacker News links from its API (or Bun's WebView), and a page built from them",
   defaultSettings: DEFAULTS,
   minW: 30,
   minH: 6,
