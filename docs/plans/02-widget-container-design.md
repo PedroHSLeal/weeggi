@@ -127,7 +127,7 @@ Mapping today's UI:
 
 - Icons are single-width characters (so `≡`, not `⚙`, which many terminals draw two cells wide), `container.topbarText`; hover makes them bold. A button background never changes on hover or click.
 - Icons must sit centred in their cell in common terminal fonts (JetBrains Mono, Cascadia Mono) and exist in them, so the terminal does not borrow the glyph from another font: hence `⣿` (not `⠿`, which sits high), `◂ ▸` (not `‹ ›`, which sit low) and `▗` for the resize corner (a block character the terminal draws itself).
-- Order from right: `≡` the widget's settings, `▾` collapse, then widget-specific actions. In arrange mode (tab bar `Arrange`, `Ctrl+L`) the shell's actions are `◫` layout menu (size, move, other tab, remove; also resize for terminals without `Ctrl+Shift+arrows`) and `×` remove (always last), and the grip `⣿` shows before the title.
+- Order from right: `×` remove (always last, asks to confirm), `≡` the widget's settings, `▾` collapse, then widget-specific actions. In arrange mode (tab bar `Arrange`, `Ctrl+L`) `≡` is replaced by `◫` layout menu (size, move, other tab, remove; also resize for terminals without `Ctrl+Shift+arrows`), and the grip `⣿` shows before the title.
 - Max 4 actions; extra actions go into a `⋯` menu.
 - Title truncates with `…` before actions shrink.
 

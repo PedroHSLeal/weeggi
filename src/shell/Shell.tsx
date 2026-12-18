@@ -11,6 +11,7 @@ import type {
   KeyEvent,
   ScrollBoxRenderable,
 } from "@opentui/core";
+import { useRenderer } from "@opentui/react";
 import { FocusProvider, useShellKeyboard } from "../context/focusContext";
 import { ModalHostProvider, useShellModal } from "../ui/modalHost";
 import { TOKENS } from "../ui/tokens";
@@ -23,6 +24,7 @@ import { gridHeight, readingOrder, type Placement } from "./grid/engine";
 import { resolveLayout } from "./layout/resolve";
 import { newTab, useLayout } from "./layout/store";
 import type { LayoutFile, Tab } from "./layout/types";
+import { ConfirmDialog } from "./dialogs/ConfirmDialog";
 import { RenameTabDialog } from "./dialogs/RenameTabDialog";
 import { WidgetMenuDialog } from "./dialogs/WidgetMenuDialog";
 import { WidgetWarningDialog } from "./dialogs/WidgetWarningDialog";
@@ -285,6 +287,7 @@ function ShellTabBar({
   const { drag, setDropTab } = useDrag();
   const commands = useShellCommands();
   const { arranging, setArranging } = useArrangeMode();
+  const renderer = useRenderer();
 
   const select = useCallback(
     (tabId: string) => dispatch({ type: "setActiveTab", tabId }),
@@ -313,6 +316,23 @@ function ShellTabBar({
     },
     [layout.tabs, dispatch, modal],
   );
+
+  // The tab bar's `×`: quits like Ctrl+C (the renderer's onDestroy saves
+  // what is still waiting to be written).
+  const quit = useCallback(() => {
+    modal.show(
+      <ConfirmDialog
+        title="Quit weeggi"
+        lines={["Close weeggi? Your layout and widgets are saved."]}
+        confirmLabel="Quit"
+        onCancel={modal.close}
+        onConfirm={() => {
+          modal.close();
+          renderer.destroy();
+        }}
+      />,
+    );
+  }, [modal, renderer]);
 
   // Esc leaves arrange mode (while dragging it cancels the drag instead),
   // before the widget sees it.
@@ -367,6 +387,7 @@ function ShellTabBar({
       onWidgetDefaults={commands.openDefaults}
       arranging={arranging}
       onToggleArrange={() => setArranging(!arranging)}
+      onQuit={quit}
       onClose={layout.tabs.length > 1 ? commands.closeTab : undefined}
       dropTarget={drag?.kind === "move" ? drag.dropTab : null}
       onHoverTab={setDropTab}
@@ -412,10 +433,16 @@ function TabView({
   );
 
   // Stable per widget, so the memoized slots do not re-render. Arrange mode:
-  // the layout menu and remove. Otherwise: the widget's own settings.
+  // the layout menu. Otherwise: the widget's own settings. Remove (`×`) is
+  // always there, last.
   const shellActions = useMemo(() => {
     const actions = new Map<string, WidgetAction[]>();
     for (const w of tab.widgets) {
+      const remove: WidgetAction = {
+        icon: "×",
+        label: "remove",
+        onPress: () => commands.removeWidget(w.id),
+      };
       if (arranging) {
         actions.set(w.id, [
           {
@@ -429,11 +456,7 @@ function TabView({
                 />,
               ),
           },
-          {
-            icon: "×",
-            label: "remove",
-            onPress: () => commands.removeWidget(w.id),
-          },
+          remove,
         ]);
         continue;
       }
@@ -465,8 +488,9 @@ function TabView({
                     />,
                   ),
               },
+              remove,
             ]
-          : [],
+          : [remove],
       );
     }
     return actions;

@@ -84,6 +84,7 @@ The top row lists the tabs. Each tab has its own dashboard grid of widgets. Tabs
 - Click a tab (or press `Alt+1`…`Alt+9`) to show it; `Alt+[` / `Alt+]` go to the previous / next tab.
 - `+ Tab` (or `Ctrl+T`) adds a tab.
 - Click the active tab again to rename it; click its `×` to close it (asks first; the last tab cannot be closed).
+- `×` at the far right of the bar, after `Arrange`, quits weeggi (asks first; `Ctrl+C` quits at once). Everything is saved.
 - When the tabs do not fit, the bar scrolls sideways (mouse wheel over it); `◂` / `▸` show that more tabs are hidden.
 
 ## Layout
@@ -105,13 +106,13 @@ Each column count keeps **its own arrangement**. Until you change the arrangemen
 ### Adding and removing widgets
 
 - **Add:** `+ Widget` in the tab bar or `Ctrl+N` opens the widget list (`↑`/`↓`, `Enter`). The new widget goes into the first free spot of the tab at every column count.
-- **Remove:** in arrange mode (below), `×` in the widget's topbar (or Remove in its `◫` menu), after a confirmation.
+- **Remove:** `×` in the widget's topbar (or Remove in its `◫` menu in arrange mode), after a confirmation.
 
 Removed widgets and the widgets of a closed tab are moved to `~/.config/weeggi/trash/<id>/`: the widget's files (e.g. a drafts widget's drafts) plus `.weeggi-widget.json` with its type, settings and tab. Nothing empties the trash; delete it by hand when you no longer need it. To bring a drafts widget back, add a new drafts widget and copy the files into its folder (`~/.config/weeggi/widgets/drafts/<new id>/`).
 
 ### Arranging widgets
 
-Widgets are moved, resized and removed in **arrange mode**, so they never move by accident: click `Arrange` in the tab bar (or press `Ctrl+L`). The button reads `Done` while it is on; click it, press `Ctrl+L` or `Esc` to leave. In arrange mode each topbar shows the grip `⣿`, the layout menu `◫` and `×` (remove).
+Widgets are moved, resized and removed in **arrange mode**, so they never move by accident: click `Arrange` in the tab bar (or press `Ctrl+L`). The button reads `Done` while it is on; click it, press `Ctrl+L` or `Esc` to leave. In arrange mode each topbar shows the grip `⣿` and the layout menu `◫` (in place of `≡`).
 
 Moving or resizing a widget changes the arrangement for the current column count only, and pushes the widgets in the way down.
 

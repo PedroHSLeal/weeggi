@@ -19,6 +19,8 @@ type Props = {
   arranging?: boolean;
   /** The `Arrange` / `Done` button. */
   onToggleArrange?: () => void;
+  /** The `×` button at the far right: quits weeggi. */
+  onQuit?: () => void;
   /** `×` on the active tab; absent when it is the last tab. */
   onClose?: (tabId: string) => void;
   /** While a widget is dragged, the tab under the pointer (drop target). */
@@ -48,6 +50,7 @@ export function TabBar({
   onWidgetDefaults,
   arranging = false,
   onToggleArrange,
+  onQuit,
   onClose,
   dropTarget,
   onHoverTab,
@@ -149,6 +152,11 @@ export function TabBar({
             active={arranging}
             onPress={onToggleArrange}
           />
+        </box>
+      )}
+      {onQuit && (
+        <box marginLeft={1}>
+          <TabButton label=" × " onPress={onQuit} />
         </box>
       )}
     </box>
