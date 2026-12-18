@@ -20,13 +20,16 @@
  * Mouse: the wheel scrolls the list · a click copies the story's link · a
  * double click opens it.
  *
+ * "Group by site" (or g) shows the stories site by site, each under a
+ * header, instead of one timeline; "Newest first" goes back.
+ *
  * Keys (while active): ↑/↓ or k/j select · Enter open the link · y copy it
- * · ←/→ or s change the site shown (All, G1, CNN Brasil, ...) · r refresh
- * · o open the built page.
+ * · ←/→ or s change the site shown (All, G1, CNN Brasil, ...) · g group by
+ * site · r refresh · o open the built page.
  *
  * Settings (layout.json):
  *   { "sources": ["g1", "cnn", "infomoney", "thenews", "poder360"],
- *     "refreshMinutes": 10, "filter": "all" }
+ *     "refreshMinutes": 10, "filter": "all", "group": false }
  */
 import * as React from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -81,12 +84,15 @@ type NewsSettings = {
   refreshMinutes: number;
   /** The site shown; "all" mixes them. Changed with ←/→. */
   filter: Filter;
+  /** With "all": site by site under headers, instead of one timeline. */
+  group: boolean;
 };
 
 const DEFAULTS: NewsSettings = {
   sources: SOURCE_IDS,
   refreshMinutes: 10,
   filter: "all",
+  group: false,
 };
 
 /** Wrong values fall back to the default: none of them can break the widget. */
@@ -102,6 +108,7 @@ function parseSettings(raw: RawSettings): NewsSettings {
     out.refreshMinutes = raw.refreshMinutes;
   }
   if (raw.filter === "all" || isSource(raw.filter)) out.filter = raw.filter;
+  if (typeof raw.group === "boolean") out.group = raw.group;
   return out;
 }
 
@@ -272,30 +279,51 @@ function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }
 
-/** A plain page of the links, light and dark, with no outside resources. */
-function buildPage(snapshot: Snapshot, sources: SourceId[]): string {
+/** One story of the page. */
+function pageItem(s: Story): string {
+  const meta = [
+    SOURCES[s.source].name,
+    s.category,
+    new Date(s.date).toLocaleString("pt-BR", {
+      day: "2-digit",
+      month: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    }),
+  ]
+    .filter(Boolean)
+    .map((part) => escapeHtml(part!))
+    .join(" · ");
+  return `<li><a class="title" href="${escapeHtml(s.url)}">${escapeHtml(
+    s.title,
+  )}</a><div class="meta">${meta}</div></li>`;
+}
+
+/**
+ * A plain page of the links, light and dark, with no outside resources:
+ * one timeline, or (grouped) a section per site.
+ */
+function buildPage(
+  snapshot: Snapshot,
+  sources: SourceId[],
+  grouped: boolean,
+): string {
   const when = new Date(snapshot.fetchedAt).toLocaleString("pt-BR");
-  const items = snapshot.stories
-    .filter((s) => sources.includes(s.source))
-    .map((s) => {
-      const meta = [
-        SOURCES[s.source].name,
-        s.category,
-        new Date(s.date).toLocaleString("pt-BR", {
-          day: "2-digit",
-          month: "2-digit",
-          hour: "2-digit",
-          minute: "2-digit",
-        }),
-      ]
-        .filter(Boolean)
-        .map((part) => escapeHtml(part!))
-        .join(" · ");
-      return `<li><a class="title" href="${escapeHtml(s.url)}">${escapeHtml(
-        s.title,
-      )}</a><div class="meta">${meta}</div></li>`;
-    })
-    .join("\n");
+  const shown = snapshot.stories.filter((s) => sources.includes(s.source));
+  const body = grouped
+    ? sources
+        .map((id) => {
+          const own = shown.filter((s) => s.source === id);
+          if (own.length === 0) return "";
+          return `<h2>${escapeHtml(SOURCES[id].name)} <span>${own.length}</span></h2>
+<ol>
+${own.map(pageItem).join("\n")}
+</ol>`;
+        })
+        .join("\n")
+    : `<ol>
+${shown.map(pageItem).join("\n")}
+</ol>`;
 
   return `<!doctype html>
 <html lang="pt-BR">
@@ -323,6 +351,8 @@ function buildPage(snapshot: Snapshot, sources: SourceId[]): string {
   .title:visited { color: var(--muted); }
   .title:hover { text-decoration: underline; }
   .meta { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  h2 { margin: 32px 0 4px; font-size: 18px; }
+  h2 span { color: var(--muted); font-weight: 400; font-size: 14px; }
 </style>
 </head>
 <body>
@@ -331,9 +361,7 @@ function buildPage(snapshot: Snapshot, sources: SourceId[]): string {
   <h1>Notícias</h1>
   <p>${escapeHtml(sources.map((id) => SOURCES[id].name).join(", "))} · ${escapeHtml(when)} · built by weeggi</p>
 </header>
-<ol>
-${items}
-</ol>
+${body}
 </main>
 </body>
 </html>
@@ -429,6 +457,8 @@ function BrazilNews({ settings, updateSettings }: WidgetProps<NewsSettings>) {
     settings.filter === "all" || sources.includes(settings.filter)
       ? settings.filter
       : "all";
+  // Grouping only means something while the sites are mixed.
+  const grouped = settings.group && filter === "all";
   const { width, height } = useWidgetSize();
   const storage = useWidgetStorage();
   const renderer = useRenderer();
@@ -443,23 +473,31 @@ function BrazilNews({ settings, updateSettings }: WidgetProps<NewsSettings>) {
 
   const pagePath = path.join(storage.folder, "index.html");
   const running = useRef<AbortController | null>(null);
-  const latest = useRef(snapshot);
-  latest.current = snapshot;
+  // Every story known, saved and fetched: the one list both add to.
+  const known = useRef<Story[]>([]);
+  // Settles once the saved list is read (or found missing).
+  const restored = useRef<Promise<void>>(Promise.resolve());
   const lastClick = useRef({ url: "", at: 0 });
+  // Read by refresh, so toggling the grouping does not refetch the feeds.
+  const groupedPage = useRef(settings.group);
+  groupedPage.current = settings.group;
 
   // The saved list, so a restart shows something before the first refresh.
+  // A refresh waits for it: merging into an empty list and saving that
+  // would lose the history.
   useEffect(() => {
     let alive = true;
-    fs.readFile(path.join(storage.folder, "stories.json"), "utf8")
+    restored.current = fs
+      .readFile(path.join(storage.folder, "stories.json"), "utf8")
       .then((text) => {
         const saved = readSnapshot(text);
-        if (alive && saved) {
-          setSnapshot((current) =>
-            current
-              ? { ...current, stories: merge(saved.stories, current.stories) }
-              : saved,
-          );
-        }
+        if (!alive || !saved) return;
+        known.current = merge(saved.stories, known.current);
+        setSnapshot((current) => ({
+          stories: known.current,
+          fetchedAt: current?.fetchedAt ?? saved.fetchedAt,
+          failed: current?.failed ?? [],
+        }));
       })
       .catch(() => {});
     return () => {
@@ -502,8 +540,11 @@ function BrazilNews({ settings, updateSettings }: WidgetProps<NewsSettings>) {
         setError("Could not read any feed");
         return;
       }
+      await restored.current;
+      if (controller.signal.aborted) return;
+      known.current = merge(known.current, fresh);
       const next: Snapshot = {
-        stories: merge(latest.current?.stories ?? [], fresh),
+        stories: known.current,
         fetchedAt: Date.now(),
         failed,
       };
@@ -515,7 +556,7 @@ function BrazilNews({ settings, updateSettings }: WidgetProps<NewsSettings>) {
           path.join(storage.folder, "stories.json"),
           JSON.stringify({ stories: next.stories, fetchedAt: next.fetchedAt }),
         ),
-        Bun.write(pagePath, buildPage(next, sources)),
+        Bun.write(pagePath, buildPage(next, sources, groupedPage.current)),
       ]);
     } catch (e) {
       if (running.current === controller) {
@@ -544,17 +585,60 @@ function BrazilNews({ settings, updateSettings }: WidgetProps<NewsSettings>) {
     };
   }, [refresh, refreshMinutes]);
 
-  const stories = useMemo(
-    () =>
-      (snapshot?.stories ?? []).filter((s) =>
-        filter === "all" ? sources.includes(s.source) : s.source === filter,
-      ),
-    [snapshot, filter, sources],
-  );
+  // `stories` in the order they are shown (selection indexes into it), and
+  // `lines`, the rows drawn: the stories, plus a header per site if grouped.
+  const { stories, lines, rowOf } = useMemo(() => {
+    const all = snapshot?.stories ?? [];
+    const shown =
+      filter === "all"
+        ? all.filter((s) => sources.includes(s.source))
+        : all.filter((s) => s.source === filter);
+    if (!grouped) {
+      return {
+        stories: shown,
+        lines: shown.map((_, index): Line => ({
+          kind: "story",
+          index,
+          rank: index + 1,
+        })),
+        rowOf: shown.map((_, index) => index),
+      };
+    }
+    const stories: Story[] = [];
+    const lines: Line[] = [];
+    const rowOf: number[] = [];
+    for (const source of sources) {
+      const own = shown.filter((s) => s.source === source);
+      if (own.length === 0) continue;
+      lines.push({ kind: "header", source, count: own.length });
+      own.forEach((story, i) => {
+        rowOf.push(lines.length);
+        lines.push({ kind: "story", index: stories.length, rank: i + 1 });
+        stories.push(story);
+      });
+    }
+    return { stories, lines, rowOf };
+  }, [snapshot, filter, sources, grouped]);
 
   const openPage = useCallback(() => {
-    if (snapshot) openExternal(pagePath);
-  }, [snapshot, pagePath]);
+    if (!snapshot) return;
+    // Rebuilt first, so the page follows the grouping chosen since.
+    void storage
+      .ensure()
+      .then(() =>
+        Bun.write(pagePath, buildPage(snapshot, sources, settings.group)),
+      )
+      .then(
+        () => openExternal(pagePath),
+        () => setNotice("Could not write the page"),
+      );
+  }, [snapshot, pagePath, sources, settings.group, storage]);
+
+  const toggleGroup = useCallback(() => {
+    setSelected(0);
+    setTop(0);
+    updateSettings({ ...settings, group: !settings.group });
+  }, [settings, updateSettings]);
 
   const copyLink = useCallback(
     (story: Story) => {
@@ -595,22 +679,25 @@ function BrazilNews({ settings, updateSettings }: WidgetProps<NewsSettings>) {
   const shown = filter === "all" ? "All" : SOURCES[filter].name;
   useWidgetTopbar(`News · ${shown}${loading ? " · updating…" : ""}`, actions);
 
-  // One row per story, and the footer at the bottom.
+  // One row per line (story or site header), and the footer at the bottom.
   const rows = Math.max(1, height - 1);
-  const maxTop = Math.max(0, stories.length - rows);
+  const maxTop = Math.max(0, lines.length - rows);
   const current = Math.min(selected, Math.max(0, stories.length - 1));
   const first = Math.min(top, maxTop);
 
   /** Moves the highlight and scrolls just enough to keep it on screen. */
   const select = (index: number) => {
     const next = Math.max(0, Math.min(stories.length - 1, index));
+    const row = rowOf[next] ?? 0;
+    // Going up onto a site's first story also shows its header.
+    const above = lines[row - 1]?.kind === "header" ? row - 1 : row;
     setSelected(next);
     setTop((t) => {
       const shownTop = Math.min(t, maxTop);
-      return next < shownTop
-        ? next
-        : next >= shownTop + rows
-          ? next - rows + 1
+      return above < shownTop
+        ? above
+        : row >= shownTop + rows
+          ? row - rows + 1
           : shownTop;
     });
   };
@@ -641,6 +728,7 @@ function BrazilNews({ settings, updateSettings }: WidgetProps<NewsSettings>) {
     else if (key.name === "end") select(stories.length - 1);
     else if (key.name === "right" || key.name === "s") cycleFilter(1);
     else if (key.name === "left") cycleFilter(-1);
+    else if (key.name === "g" && filter === "all") toggleGroup();
     else if (key.name === "return" && story) openExternal(story.url);
     else if (key.name === "y" && story) copyLink(story);
     else if (key.name === "r") void refresh();
@@ -680,9 +768,13 @@ function BrazilNews({ settings, updateSettings }: WidgetProps<NewsSettings>) {
     );
   }
 
-  const rankWidth = String(stories.length).length + 1;
-  // The site column only while sites are mixed, and when there is room.
-  const showSite = filter === "all" && width >= 56;
+  const longest = grouped
+    ? Math.max(...lines.map((l) => (l.kind === "header" ? l.count : 0)))
+    : stories.length;
+  const rankWidth = String(longest).length + 1;
+  // The site column only while sites are mixed in one timeline, and when
+  // there is room.
+  const showSite = filter === "all" && !grouped && width >= 56;
   const showAge = width >= 40;
   const failedNames = (snapshot?.failed ?? [])
     .map((id) => SOURCES[id].name)
@@ -699,6 +791,15 @@ function BrazilNews({ settings, updateSettings }: WidgetProps<NewsSettings>) {
         ]
           .filter(Boolean)
           .join(" · "));
+  const groupLabel = settings.group
+    ? width >= 50
+      ? "Newest first"
+      : "Mix"
+    : width >= 50
+      ? "Group by site"
+      : "Group";
+  // The button, with its padding and the gap before it.
+  const groupWidth = filter === "all" ? groupLabel.length + 2 + SPACING.gap : 0;
 
   return (
     <box flexDirection="column" flexGrow={1}>
@@ -719,33 +820,94 @@ function BrazilNews({ settings, updateSettings }: WidgetProps<NewsSettings>) {
           );
         }}
       >
-        {stories.slice(first, first + rows).map((story, i) => (
-          <StoryRow
-            key={story.url}
-            story={story}
-            rank={`${first + i + 1}.`.padStart(rankWidth)}
-            width={width}
-            meta={
-              (showSite
-                ? ` ${SOURCES[story.source].name.padEnd(NAME_WIDTH)}`
-                : "") + (showAge ? ` ${age(story.date, now).padStart(3)}` : "")
-            }
-            selected={first + i === current}
-            onPress={() => click(first + i)}
-          />
-        ))}
+        {lines.slice(first, first + rows).map((line) => {
+          if (line.kind === "header") {
+            return (
+              <SiteHeader
+                key={`h-${line.source}`}
+                name={SOURCES[line.source].name}
+                count={line.count}
+                width={width}
+              />
+            );
+          }
+          const story = stories[line.index]!;
+          return (
+            <StoryRow
+              key={story.url}
+              story={story}
+              rank={`${line.rank}.`.padStart(rankWidth)}
+              width={width}
+              meta={
+                (showSite
+                  ? ` ${SOURCES[story.source].name.padEnd(NAME_WIDTH)}`
+                  : "") +
+                (showAge ? ` ${age(story.date, now).padStart(3)}` : "")
+              }
+              selected={line.index === current}
+              onPress={() => click(line.index)}
+            />
+          );
+        })}
       </box>
+      <box flexDirection="row" flexShrink={0} height={1} gap={SPACING.gap}>
+        <text
+          flexGrow={1}
+          wrapMode="none"
+          fg={
+            notice
+              ? TOKENS.text.muted
+              : error || failedNames
+                ? TOKENS.danger
+                : TOKENS.text.muted
+          }
+          content={fit(footer, width - groupWidth)}
+        />
+        {filter === "all" && (
+          <Button label={groupLabel} onPress={toggleGroup} />
+        )}
+      </box>
+    </box>
+  );
+}
+
+/** A row of the list: a story, or (grouped) the header of a site. */
+type Line =
+  | { kind: "story"; index: number; rank: number }
+  | { kind: "header"; source: SourceId; count: number };
+
+/** `G1 · 100 stories`, on the inset colour so each site stands apart. */
+function SiteHeader({
+  name,
+  count,
+  width,
+}: {
+  name: string;
+  count: number;
+  width: number;
+}) {
+  const detail = ` · ${count} ${count === 1 ? "story" : "stories"}`;
+  return (
+    <box
+      height={1}
+      flexShrink={0}
+      flexDirection="row"
+      backgroundColor={TOKENS.container.surface}
+    >
       <text
         flexShrink={0}
         wrapMode="none"
-        fg={
-          notice
-            ? TOKENS.text.muted
-            : error || failedNames
-              ? TOKENS.danger
-              : TOKENS.text.muted
-        }
-        content={fit(footer, width)}
+        fg={TOKENS.primary}
+        attributes={TextAttributes.BOLD}
+        content={fit(` ${name}`, width)}
+        selectable={false}
+      />
+      <text
+        flexGrow={1}
+        wrapMode="none"
+        fg={TOKENS.text.muted}
+        content={fit(detail, Math.max(0, width - name.length - 1))}
+        selectable={false}
       />
     </box>
   );
